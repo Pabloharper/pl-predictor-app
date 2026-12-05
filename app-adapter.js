@@ -82,8 +82,9 @@
       }
     } catch (err) {
       const msg = String((err && err.message) || err);
-      const nice = /signups not allowed|not found|Signups/i.test(msg) ? "That email hasn't been invited yet. Ask Paul to invite you."
-        : /expired|invalid/i.test(msg) ? "That code didn't work. Check it, or go back and send a new one."
+      const nice = f.id === "fEmail" && /signups not allowed|not found/i.test(msg) ? "We couldn't send a code to that email. If you've just been invited, tap the link in your invitation email first, then try again. Otherwise ask Paul to invite you."
+        : f.id === "fEmail" && /api key/i.test(msg) ? "The app isn't set up correctly (check the key in config.js)."
+        : f.id === "fCode" && /expired|invalid/i.test(msg) ? "That code didn't work. Check it, or go back and send a new one."
         : /rate limit|too many/i.test(msg) ? "Too many emails sent just now. Wait a few minutes and try again."
         : msg;
       if (f.id === "acct") { const m = $("acctMsg"); if (m) m.textContent = nice; } else say(nice);
