@@ -1,0 +1,27 @@
+name: Update scores
+
+on:
+  schedule:
+    # every 30 minutes from 11:00 to 23:30 UK time in winter (GitHub uses UTC)
+    - cron: "*/30 11-23 * * *"
+  workflow_dispatch: # adds a "Run workflow" button for a manual update
+
+concurrency:
+  group: update-scores
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Fetch scores and save them
+        run: node scripts/update-scores.mjs
+        env:
+          FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

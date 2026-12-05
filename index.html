@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Premier League Predictor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1335a8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Predictor">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script src="app-adapter.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: matchday programme, confident but honest about uncertainty
+   IDEA: the round's fixture page of a programme, odds printed large, results stamped in after
+   PICTURE: round overview of all ten matches with live scores, then the big home/draw/away bar
+   COLOUR and TYPE: royal blue field, white paper, coral accent; Barlow Condensed + Barlow
+   LAYOUT: blue header with round, rankings, match card, scorers, levers, track record, data */
+:root{color-scheme:light dark;
+--blue:#1335a8;--blue2:#0c2275;--paper:light-dark(#ffffff,#0e1320);--panel:light-dark(#f2f4fa,#161d30);
+--ink:light-dark(#10162a,#e9ecf5);--mute:light-dark(#5b6378,#9aa3ba);--line:light-dark(#dde1ec,#28304a);
+--win:light-dark(#1335a8,#4f74ff);--draw:light-dark(#9aa3ba,#59627a);--loss:#e8452c;--accent:#e8452c;--ok:light-dark(#137a3a,#4cc27a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,6vw,48px);text-wrap:balance}
+h2{font-size:28px;margin-bottom:12px}
+h3{font-size:20px;margin:18px 0 8px}
+.band{padding:clamp(22px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+header.top{background:var(--blue);color:#fff}
+.topin{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px max(5vw,16px) 6px}
+.topin h1{font-size:clamp(26px,5vw,36px)}
+.topin .live{margin:0;color:#fff;flex-wrap:nowrap;min-width:0}
+.topin .live .btn{min-height:40px;padding:8px 14px;flex:none}
+#liveStatus{font-size:13px;opacity:.85;max-width:46ch;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@media(max-width:560px){.fxrow small{font-size:12px}}
+.tabs{position:sticky;top:0;z-index:5;background:var(--blue);border-bottom:1px solid rgba(255,255,255,.15)}
+.tabs .wrap{display:flex;gap:2px;overflow-x:auto;padding:0 max(5vw,16px);scrollbar-width:none}
+.tabs button{flex:1 0 auto;border:0;background:none;color:#fff;opacity:.75;font:600 16px Barlow;padding:12px 10px;min-height:48px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button[aria-selected=true]{opacity:1;border-bottom-color:#fff}
+.badge{display:inline-block;background:var(--accent);color:#fff;border-radius:10px;font:700 12px Barlow;padding:1px 7px;margin-left:6px;vertical-align:2px}
+.blueband{background:var(--blue);color:#fff;padding-top:14px}
+.tools{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px}
+.tools .seg{margin:0}
+.opts{margin:0;flex:1 1 auto}
+.opts summary{color:#fff;min-height:46px;justify-content:flex-end;font:600 15px Barlow;opacity:.9}
+.opts[open] summary{justify-content:flex-start}
+.opts .filters{margin:6px 0 0}
+header p{margin:6px 0 14px;opacity:.88;max-width:62ch}
+.live{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:14px}
+.live .btn{background:#fff;color:var(--blue2)}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.filters select{width:auto;flex:1 1 180px;background:var(--blue2);color:#fff;border-color:transparent}
+.rnav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.rnav span{flex:1 1 100%;order:-1;font:700 22px "Barlow Condensed"}
+.rnav button{flex:1 1 0}
+.rnav[hidden]{display:none}
+@media(min-width:700px){.rnav span{flex:1 1 auto;order:0;text-align:center}.rnav button{flex:0 0 auto}}
+.rnav button{border:1px solid rgba(255,255,255,.5);background:none;color:#fff;font:600 15px Barlow;padding:8px 14px;border-radius:8px;min-height:44px;cursor:pointer}
+.rnav button.go{background:#fff;color:var(--blue2);border-color:#fff}
+.rnav button:disabled{opacity:.35;cursor:default}
+.seg{display:inline-flex;background:var(--blue2);border-radius:10px;padding:3px;gap:3px;margin-bottom:12px}
+.seg button{border:0;background:none;color:#fff;font:600 15px Barlow;padding:8px 14px;border-radius:8px;min-height:40px;cursor:pointer;opacity:.8}
+.seg button[aria-pressed=true]{background:#fff;color:var(--blue2);opacity:1}
+.duo{display:flex;gap:6px;justify-content:center}
+.chip{flex:1 1 0;display:flex;flex-direction:column;align-items:center;border-radius:7px;padding:2px 4px;line-height:1.1;border:1.5px solid}
+.chip i{font:600 11px Barlow;font-style:normal;opacity:.85}
+.chip b{font:700 17px "Barlow Condensed";color:var(--ink)}
+.chip sup{font:700 11px Barlow;margin-left:2px}
+.chip.app{border-color:var(--accent);color:var(--accent)}
+.chip.me{border-color:var(--win);color:var(--win)}
+.chip.me.empty{border-style:dashed;opacity:.75}
+@media(max-width:560px){.duo{flex-direction:column;gap:3px}.chip{flex-direction:row;justify-content:space-between;gap:4px;padding:1px 5px}.chip b{font-size:15px}}
+.round{background:var(--paper);color:var(--ink);border-radius:14px;padding:6px 0;overflow:hidden}
+.fxrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,180px) minmax(0,1fr) 64px;gap:10px;align-items:center;padding:9px 14px;border:0;background:none;width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:48px;border-bottom:1px solid var(--line)}
+.fxrow:last-child{border-bottom:0}
+.fxrow:hover,.fxrow[aria-current=true]{background:var(--panel)}
+.fxrow .a{text-align:right}
+.fxrow .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fxrow small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.mini{display:flex;height:22px;border-radius:5px;overflow:hidden;font:700 13px "Barlow Condensed";color:#fff}
+.mini div{display:flex;align-items:center;justify-content:center;overflow:hidden}
+.sc{font:700 18px "Barlow Condensed";text-align:center;line-height:1.1}
+.sc small{font:500 11px Barlow;color:var(--mute)}
+.ft{background:var(--ink);color:var(--paper);border-radius:6px;padding:2px 6px}
+.lv{background:var(--accent);color:#fff;border-radius:6px;padding:2px 6px}
+@media(max-width:560px){.fxrow{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr) 46px;gap:6px;padding:9px 10px}}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.rank{display:grid;grid-template-columns:22px minmax(0,1fr) 46px;gap:8px;align-items:center;padding:5px 0;font-size:15px;border-bottom:1px solid var(--line)}
+.rank i{font-style:normal;color:var(--mute);font-size:13px;text-align:right}
+.rank .rb{height:6px;border-radius:3px;background:var(--win);margin-top:3px}
+.rank b{text-align:right;font-variant-numeric:tabular-nums}
+.card{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:760px){.card{grid-template-columns:minmax(0,1fr)}}
+.fx{font-size:15px;color:var(--mute)}
+.teams{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:6px 0 14px}
+.teams .big{font-size:clamp(26px,5vw,40px)}
+.result{font:700 20px "Barlow Condensed";margin:0 0 10px}
+.bar{display:flex;height:64px;border-radius:12px;overflow:hidden;font:700 clamp(18px,4vw,26px) "Barlow Condensed";color:#fff}
+.bar div,.mini div{transition:flex-basis .4s;white-space:nowrap}
+.bar div{display:flex;align-items:center;justify-content:center;overflow:hidden}
+@media (prefers-reduced-motion:reduce){.bar div,.mini div{transition:none}}
+.legend{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:6px;gap:8px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border-radius:10px;padding:10px 12px}
+.stat b{display:block;font:700 26px "Barlow Condensed"}
+.stat span{font-size:13px;color:var(--mute)}
+.verdict{margin-top:14px;font-size:17px}
+.grid{display:grid;grid-template-columns:auto repeat(6,minmax(0,1fr));gap:3px;font-size:13px;text-align:center}
+.grid div{padding:7px 0;border-radius:4px;font-variant-numeric:tabular-nums}
+.grid .h{color:var(--mute);background:none}
+.note{font-size:13px;color:var(--mute)}
+.why{margin:10px 0 0;padding-left:18px;font-size:15px}
+.why li{margin:3px 0}
+.panel{background:var(--panel);border-radius:14px;padding:16px}
+.scorer{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px}
+.scorer b{text-align:right;font-variant-numeric:tabular-nums}
+.scorer small{color:var(--mute)}
+.hit{color:var(--ok);font-weight:600}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,select{font:16px Barlow;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--blue)}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--blue)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1 1 110px}
+.abs{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.abs small{display:block;color:var(--mute);font-size:13px}
+.x{border:0;background:none;color:var(--mute);font-size:22px;min-width:44px;min-height:44px;cursor:pointer}
+.btn{border:0;background:var(--blue);color:#fff;font:600 15px Barlow;padding:10px 16px;border-radius:8px;min-height:44px;cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.h2h{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.pill{font:700 14px "Barlow Condensed";padding:4px 9px;border-radius:6px;color:#fff;white-space:nowrap}
+.W{background:var(--win)}.D{background:var(--draw)}.L{background:var(--loss)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpis div{background:var(--paper);border-radius:10px;padding:10px 12px}
+.kpis b{display:block;font:700 28px "Barlow Condensed"}
+.kpis span{font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td input{min-height:36px;padding:4px 6px;width:56px;text-align:right}
+td input.f{width:90px;text-align:left}
+td input.n{width:170px;text-align:left}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.fold{margin:0;background:var(--panel);border-radius:14px;padding:4px 16px}
+.fold>summary{font:700 22px "Barlow Condensed";list-style:none;justify-content:space-between;gap:12px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"Show";font:600 14px Barlow;color:#fff;background:var(--blue);padding:6px 12px;border-radius:8px;flex:none}
+.fold[open]>summary::after{content:"Hide"}
+.fold[open]{padding-bottom:16px}
+footer{font-size:13px;color:var(--mute)}
+body.gated{overflow:hidden}
+#auth[hidden],#auth [hidden]{display:none}
+#auth{position:fixed;inset:0;z-index:50;background:var(--blue);color:#fff;display:grid;place-items:center;padding:24px 16px;padding-top:max(24px,env(safe-area-inset-top))}
+#auth .box{width:100%;max-width:380px}
+#auth h1{font-size:40px;margin-bottom:6px}
+#auth p{opacity:.9;margin:0 0 16px}
+#auth label{color:#fff;opacity:.9}
+#auth input{font-size:18px}
+#auth .btn{width:100%;margin-top:12px;background:#fff;color:var(--blue2)}
+#auth .link{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;margin-top:12px;min-height:44px;cursor:pointer;padding:0}
+#authMsg{min-height:1.5em;margin-top:12px;color:#ffd5cc;font-weight:600}
+#auth .code{letter-spacing:.4em;text-align:center;font:700 26px "Barlow Condensed"}
+header.top{padding-top:env(safe-area-inset-top)}
+.lb td,.lb th{padding:8px 6px}
+.lb td.nm{display:flex;align-items:center;gap:8px;white-space:nowrap;max-width:52vw;overflow:hidden}
+.lb td.nm span{overflow:hidden;text-overflow:ellipsis}
+.lb img{width:26px;height:26px;border-radius:50%;flex:none}
+.lb .bot{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font:700 12px Barlow;flex:none}
+.lb tr.me td{background:var(--panel);font-weight:600}
+.lb td.pt{font:700 20px "Barlow Condensed"}
+.board{background:var(--panel);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px 12px}
+.board .side{font:700 15px Barlow;text-align:center}.board .side b{display:block;font:700 46px/1 "Barlow Condensed"}
+.board .mid{font:600 14px Barlow;color:var(--mute);text-align:center}
+.board .sub{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px}
+.board .sub b{color:var(--ink)}
+.mp{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) minmax(84px,auto);gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.mp .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp .t small{display:block;font-weight:400;color:var(--mute);font-size:13px;white-space:nowrap}
+.mp .a{text-align:right}
+.mp .in{display:flex;gap:6px;align-items:center;font:700 18px "Barlow Condensed"}
+.mp input{width:52px;min-height:44px;text-align:center;font:700 20px "Barlow Condensed";padding:4px}
+.mp input:disabled{opacity:1;background:var(--panel);color:var(--ink)}
+.mp .app{font-size:13px;color:var(--mute);text-align:right;line-height:1.3}
+.mp .app b{display:block;font:700 18px "Barlow Condensed";color:var(--ink)}
+.mp .pts{font-weight:600}
+.you{color:var(--win)}.them{color:var(--accent)}
+.kpis b span{font:inherit;display:inline}.kpis b .you{color:var(--win)}.kpis b .them{color:var(--accent)}
+.mp input::-webkit-inner-spin-button,.mp input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.mp input{-moz-appearance:textfield;appearance:textfield}
+@media(max-width:560px){.mp{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);row-gap:4px}.mp .app{grid-column:1/-1;text-align:center;display:flex;gap:8px;justify-content:center;align-items:baseline}.mp .app b{display:inline}}
+.cal{display:grid;grid-template-columns:76px minmax(0,1fr) 92px;gap:10px;align-items:center;padding:6px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.cal .track{position:relative;height:18px;background:var(--panel);border-radius:4px}
+.cal .act{position:absolute;left:0;top:3px;height:12px;border-radius:3px;background:var(--win)}
+.cal .pred{position:absolute;top:-2px;width:3px;height:22px;background:var(--accent);border-radius:2px}
+.cal b{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+</style>
+</head>
+<body>
+<div id="auth" hidden><div class="box">
+<h1>Predictor</h1>
+<div data-step="email"><p>Sign in with the email address you were invited with. We'll email you a 6-digit code.</p>
+<form id="fEmail"><label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" required><button class="btn" type="submit">Send my code</button></form></div>
+<div data-step="code" hidden><p>We've sent a code to <b id="authSent"></b>. It can take a minute to arrive, so check your junk folder too.</p>
+<form id="fCode"><label for="authCode">6-digit code</label><input id="authCode" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required><button class="btn" type="submit">Sign in</button></form>
+<button class="link" id="authBack" type="button">Use a different email</button></div>
+<div data-step="name" hidden><p>What name should the leaderboard show for you?</p>
+<form id="fName"><label for="authName">Your name</label><input id="authName" maxlength="40" autocomplete="given-name" required><button class="btn" type="submit">Let's go</button></form></div>
+<div data-step="setup" hidden><p>This copy of the app hasn't been connected to its database yet. Fill in config.js with your Supabase details (see the setup guide).</p></div>
+<p id="authMsg" role="status"></p>
+</div></div>
+<header class="top"><div class="wrap topin"><h1>Premier League predictor</h1><div class="live"><button class="btn" id="refresh">Refresh</button><span id="liveStatus">Connecting to live results…</span></div></div>
+<nav class="tabs" role="tablist" aria-label="Sections"><div class="wrap"><button role="tab" data-tab="matches">Matches</button><button role="tab" data-tab="picks">Predictions<span class="badge" id="pickBadge" hidden></span></button><button role="tab" data-tab="record">Record</button><button role="tab" data-tab="data">Table &amp; data</button></div></nav></header>
+<main>
+<div data-panel="matches">
+<section class="band blueband"><div class="wrap">
+<div class="rnav" id="rnav"><button id="rPrev">‹ Previous week</button><span id="rLabel"></span><button id="rNext" class="go">Next week ›</button></div>
+<div class="tools"><div class="seg" role="group" aria-label="What the fixture list shows"><button id="vChance" aria-pressed="true">Chances</button><button id="vPicks" aria-pressed="false">You v app picks</button></div><details class="opts"><summary id="optSum">Options</summary><div class="filters"><select id="teamF" aria-label="Show fixtures for"></select><select id="sortF" aria-label="Order fixtures"><option value="ko">Kick-off order</option><option value="fav">Most likely winner first</option></select><select id="wildF" aria-label="Wildcard level for predicted scores"><option value="0">Wildcard off: most likely score</option><option value="25">Wildcard: light</option><option value="50">Wildcard: medium</option><option value="100">Wildcard: bold</option></select></div></details></div>
+<div class="round" id="round"></div>
+</div></section>
+<section class="band"><div class="wrap card">
+<div>
+<div class="fx" id="fxLine"></div>
+<div class="teams"><span class="big" id="homeName"></span><span class="fx">v</span><span class="big" id="awayName" style="text-align:right"></span></div>
+<p class="result" id="resultLine" hidden></p>
+<div class="bar" id="bar"><div class="W"></div><div class="D"></div><div class="L"></div></div>
+<div class="legend"><span id="lgH"></span><span>Draw</span><span id="lgA"></span></div>
+<div class="stats">
+<div class="stat"><b id="sScore"></b><span id="sScoreL">Most likely score</span></div>
+<div class="stat"><b id="sXg"></b><span>Expected goals (home–away)</span></div>
+<div class="stat"><b id="sOver"></b><span>Over 2.5 goals / BTTS</span></div>
+</div>
+<p class="verdict" id="verdict"></p>
+<p class="note" id="refLine" style="font-size:15px;margin:6px 0 0"></p>
+<ul class="why" id="why"></ul>
+</div>
+<div>
+<h3 style="margin-top:0" id="gridTitle">Scoreline chances</h3>
+<div class="grid" id="grid"></div>
+<p class="note" id="mixNote"></p>
+<h3>Anytime goalscorer</h3>
+<div class="two" style="gap:14px"><div id="scH"></div><div id="scA"></div></div>
+<p class="note">Based on each player's share of his team's league goals and this game's expected goals. Players listed as out are set to zero, doubts halved. Penalty duties and minutes aren't modelled, so treat these as rough.</p>
+</div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<details class="fold" data-k="factors"><summary><span>Match factors: team news, referee, odds and more</span></summary>
+<p class="note" style="margin-top:0">Change anything here and the prediction above updates straight away.</p>
+<div class="two">
+<div class="panel">
+<h3 style="margin-top:0">Fixture</h3>
+<div class="row"><div><label for="hTeam">Home</label><select id="hTeam"></select></div><div><label for="aTeam">Away</label><select id="aTeam"></select></div></div>
+<label for="when">Date and venue</label><input id="when" placeholder="e.g. Sat 5 Dec, 15:00">
+<label for="ko">Kick-off (predictions lock at this time)</label><input id="ko" type="datetime-local">
+<label class="row" style="color:var(--ink)"><input type="checkbox" id="derby" style="flex:none"> <span>Derby or high-tension match (more draws, more red-card risk)</span></label>
+<h3>Head-to-head (latest first)</h3>
+<input id="h2h" aria-label="Head-to-head results, home team's result and score first">
+<div class="note">The home team's result and score first, separated by semicolons, e.g. "L 1-2; D 2-2; W 2-0".</div>
+<div class="h2h" id="h2hPills"></div>
+<label for="h2hW">Weight given to head-to-head: <b id="h2hWv"></b></label>
+<input type="range" id="h2hW" min="0" max="2" step="0.25">
+<h3>Bookmaker odds (decimal)</h3>
+<div class="row"><input id="oW" inputmode="decimal" placeholder="Home" aria-label="Home win odds"><input id="oD" inputmode="decimal" placeholder="Draw" aria-label="Draw odds"><input id="oL" inputmode="decimal" placeholder="Away" aria-label="Away win odds"></div>
+<label for="mkt">Blend with market: <b id="mktv"></b></label>
+<input type="range" id="mkt" min="0" max="100" step="5">
+<h3>Referee</h3>
+<label for="rName">Name (blank if not yet known)</label>
+<input id="rName">
+<div class="row"><div><label for="rCards">Cards / game</label><input id="rCards" inputmode="decimal"></div><div><label for="rReds">Reds / game</label><input id="rReds" inputmode="decimal"></div><div><label for="rPens">Pens / game</label><input id="rPens" inputmode="decimal"></div></div>
+<label id="rHl">Home team's record with him (W D L)</label>
+<div class="row"><input id="rHW" inputmode="numeric" aria-label="Home wins"><input id="rHD" inputmode="numeric" aria-label="Home draws"><input id="rHL" inputmode="numeric" aria-label="Home losses"></div>
+<label id="rAl">Away team's record with him (W D L)</label>
+<div class="row"><input id="rAW" inputmode="numeric" aria-label="Away wins"><input id="rAD" inputmode="numeric" aria-label="Away draws"><input id="rAL" inputmode="numeric" aria-label="Away losses"></div>
+<div class="note" id="rNote"></div>
+</div>
+<div class="panel">
+<h3 style="margin-top:0">Rest and morale (% change to each side's goals)</h3>
+<label for="hRest"><span class="hN"></span> fatigue / rest: <b id="hRestv"></b></label>
+<input type="range" id="hRest" min="-10" max="10" step="1">
+<label for="aRest"><span class="aN"></span> fatigue / rest: <b id="aRestv"></b></label>
+<input type="range" id="aRest" min="-10" max="10" step="1">
+<label for="hOther"><span class="hN"></span> other (morale, tactics, weather): <b id="hOtherv"></b></label>
+<input type="range" id="hOther" min="-15" max="15" step="1">
+<label for="aOther"><span class="aN"></span> other: <b id="aOtherv"></b></label>
+<input type="range" id="aOther" min="-15" max="15" step="1">
+<h3>Absences</h3>
+<div class="note">Each absence is weighed by that player's share of his team's minutes, expected goals and assists this season, so someone who has barely played counts for little. Players marked "FPL" come from the Fantasy Premier League injury list, which was last updated <span id="newsAsof"></span>. Check them against the latest team news.</div>
+<div id="absList"></div>
+<details><summary>Add a player</summary>
+<div class="row"><input id="pName" placeholder="Player"><select id="pTeam"><option value="h">Home</option><option value="a">Away</option></select></div>
+<div class="row"><select id="pRole"><option value="key">Key player</option><option value="reg">Regular starter</option><option value="squad">Squad player</option></select><select id="pSide"><option value="att">Attack</option><option value="def">Defence</option><option value="both">Both</option></select><select id="pStat"><option value="out">Out</option><option value="doubt">Doubt</option></select></div>
+<button class="btn" id="pAdd" style="margin-top:8px">Add</button>
+</details>
+</div>
+</div>
+<div class="row" style="margin-top:16px"><button class="btn ghost" id="newFx">Add a new fixture</button><button class="btn ghost" id="delFx">Remove this fixture</button><button class="btn ghost" id="resetAll">Reset to researched data</button></div>
+</details>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<details class="fold" data-k="ranks"><summary><span>Rankings: most likely winners and goalscorers</span></summary>
+<div class="two" style="margin-top:8px">
+<div><h2>Most likely to win</h2><p class="note" style="margin-top:0">Each team's chance of winning its next unplayed fixture shown above.</p><div id="rankTeams"></div></div>
+<div><h2>Likeliest goalscorers</h2><p class="note" style="margin-top:0">Chance of scoring at any time, across the same fixtures.</p><div id="rankScorers"></div></div>
+</div></details>
+</div></section>
+</div>
+<div data-panel="picks" hidden>
+<section class="band" id="youBand"><div class="wrap">
+<h2>Leaderboard</h2>
+<div class="scroll"><table class="lb" id="lb"></table></div>
+<p class="note" style="margin:8px 0 0">3 points for an exact score, 1 for the right result. Picks lock at kick-off. "v App" is how many games each person beat the app, drew with it and lost to it, counting only games they predicted.</p>
+<h3 id="myHead">Your predictions</h3>
+<div id="myPicks"></div>
+<p class="note" id="myNote"></p>
+<details class="fold" data-k="vshist" style="margin-top:12px"><summary><span>You v the app, game by game</span></summary><div class="board" id="vsKpis" style="margin-top:6px"></div><div id="vsHist" style="margin-top:10px"></div></details>
+</div></section>
+</div>
+<div data-panel="record" hidden>
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>Track record</h2>
+<p class="note" style="margin-top:0">Each prediction is frozen at kick-off, then compared with the real score once it comes in.</p>
+<div class="kpis" id="kpis"></div>
+<div id="record"></div>
+</div></section>
+<section class="band" style="padding-top:0;background:var(--panel)"><div class="wrap">
+<details class="fold" data-k="backtest" style="background:var(--paper)"><summary><span>How well it works: tested on three past seasons</span></summary>
+<p style="margin-top:0">The model was replayed over every Premier League game from 2023-24 to 2025-26 (1,140 matches). Before each game it only knew results, and expected goals, from games that had already happened. That showed which settings actually help, and the page uses the ones that held up across all three seasons.</p>
+<div class="kpis"><div><b>54.5%</b><span>Results called right, past three seasons (was 51.7%)</span></div><div><b>0.580</b><span>Brier score (was 0.599 with the original settings)</span></div><div><b>43%</b><span>Called right by always picking the home team</span></div><div><b>0.617</b><span>Brier on 50 games this season (original settings: 0.650)</span></div></div>
+<h3>Season by season</h3>
+<div class="scroll"><table><thead><tr><th>Season</th><th>Called right (original)</th><th>Called right (now)</th><th>Brier (original)</th><th>Brier (now)</th></tr></thead><tbody>
+<tr><td>2023-24</td><td>56.8%</td><td>59.2%</td><td>0.570</td><td>0.547</td></tr>
+<tr><td>2024-25</td><td>49.7%</td><td>55.0%</td><td>0.602</td><td>0.571</td></tr>
+<tr><td>2025-26</td><td>48.4%</td><td>49.2%</td><td>0.626</td><td>0.622</td></tr>
+<tr><td><b>All three</b></td><td><b>51.7%</b></td><td><b>54.5%</b></td><td><b>0.599</b></td><td><b>0.580</b></td></tr>
+</tbody></table></div>
+<p class="note">Brier score rewards good probabilities, not just picking the winner: 0 is perfect and guessing a third each scores 0.667. 2025-26 was a hard season to call (Liverpool went from champions to fifth), so the gain there is small.</p>
+<h3>Can you trust the percentages?</h3>
+<p style="margin-top:0">When the model says something has a given chance, this is how often it actually happened. The closer the bar ends to the line, the more the numbers mean what they say.</p>
+<div id="calib"></div>
+<h3>What the test found</h3>
+<ul class="why">
+<li>Rating teams 70% on expected goals and 30% on real goals beat real goals alone in every season. Expected goals measure chance quality, which predicts the future better than finishing luck.</li>
+<li>Starting from last season's ratings (also xG-based, kept at 90% strength) matters a lot early on. This season's games take over after about eight matches.</li>
+<li>Giving recent games extra weight made no difference, so every game this season counts the same.</li>
+<li>Home advantage of about 10% was right. Recent form, head-to-head and the draw adjustment made almost no difference, so they carry little weight.</li>
+<li>With expected goals in, the percentages are well calibrated on their own, so the earlier overconfidence correction has been removed.</li>
+<li>Injuries, referees, rest, derbies and bookmaker odds couldn't be tested because there's no history of them to replay. The track record, including the comparison with Sportradar's probabilities, is where to watch those.</li>
+</ul>
+</details>
+</div></section>
+</div>
+<div data-panel="data" hidden>
+<section class="band"><div class="wrap">
+<h2>League data</h2>
+<details class="fold" data-k="table"><summary><span>League table</span></summary>
+<p class="note" style="margin-top:0" id="tableNote">Premier League table as of 25 November 2026. Form is the last five league games, newest first. It's updated along with the scores, and you can edit any cell.</p>
+<div class="scroll"><table id="tbl"></table></div>
+</details>
+<details class="fold" data-k="scorers" style="margin-top:12px"><summary><span>Player data (minutes, xG, assists, penalties)</span></summary>
+<p class="note" id="plNote"></p>
+<div class="row"><select id="sTeam" aria-label="Club"></select></div>
+<div class="scroll" style="margin-top:10px"><table id="sTbl"></table></div>
+</details>
+<details class="fold" data-k="how" style="margin-top:12px"><summary><span>How the model works</span></summary>
+<p>Each side's attack and defence rating blends expected goals (70%) with real goals (30%) per game, relative to the league average. Early on it leans on last season's ratings (90% strength, worth eight games; promoted sides start at the level of the three relegated sides). Expected goals = league average × attack × opponent defence × venue (home +10%, away −10%). Form, head-to-head, rest and morale nudge those numbers slightly. Each absent player is weighed by his share of his team's expected goals and assists (an attacker) and minutes (a defender or goalkeeper), and a doubt counts by his chance of playing. The referee's penalty and red-card rates shift expected goals slightly. Scorelines come from a Poisson model with a correction for low-scoring draws, stronger for derbies, and the result can be blended with bookmaker odds. A player's chance of scoring uses his expected goals per 90 minutes (which includes penalties he takes), his usual minutes and his chance of playing, scaled to how many goals his team is expected to score in this game.</p>
+<p>The wildcard only changes the predicted score, never the percentages. A single exact score is rarely more likely than 1–1, so with the wildcard on, the page first picks a result (the favourite, or at higher levels sometimes an upset or a draw, in proportion to their chances) and then a typical score for that result. Each game's wildcard roll is fixed, so a pick won't change every time you open the page.</p>
+<p>Brier score measures how good the probabilities were, not just the pick: 0 is perfect, and always saying a third each scores 0.667.</p>
+</details>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Your account</h2>
+<form id="acct" class="panel"><p class="note" style="margin-top:0">Signed in as <b id="acctEmail"></b></p>
+<label for="acctName">Name on the leaderboard</label><div class="row"><input id="acctName" maxlength="40"><button class="btn" type="submit" style="flex:none">Save</button></div>
+<p class="note" id="acctMsg" role="status"></p>
+<button class="btn ghost" type="button" id="signOut">Sign out</button></form>
+<p class="note">Scores and the league table update automatically about every 30 minutes on match days. Tap Refresh if a result has just come in.</p>
+</div></section>
+<footer class="band" style="padding-top:0"><div class="wrap">Team ratings and player data were researched on 25 November 2026. Results and the table update automatically. Team news combines researched reports with the Fantasy Premier League injury list, so check it before kick-off. A model, not a promise: treat anything under 50% as genuinely open.</div></footer>
+</div>
+</main>
+
+<script>
+{
+const SEED_TEAMS=[["Arsenal",11,9,1,1,17,7,"DWWWW"],["Brighton",11,7,1,3,26,9,"LWWLW"],["Manchester City",11,7,1,3,22,14,"DLLLW"],["Liverpool",11,6,3,2,18,10,"WWLWW"],["Bournemouth",11,5,3,3,18,14,"WWWWW"],["Brentford",11,4,5,2,20,11,"WLWDL"],["Leeds",11,4,5,2,14,9,"WWLDD"],["Chelsea",11,5,1,5,20,20,"LLWLW"],["Everton",11,4,4,3,12,14,"LWWLL"],["Tottenham",11,4,3,4,12,11,"WLWWW"],["Hull City",11,3,5,3,13,11,"WLDDL"],["Aston Villa",11,3,5,3,14,17,"DDDWW"],["Newcastle",11,3,4,4,15,18,"DDLWL"],["Coventry",11,4,0,7,13,21,"WLWLL"],["Fulham",11,2,5,4,11,13,"DDDWW"],["Ipswich",11,3,2,6,15,22,"LLDDL"],["Nottingham Forest",11,2,3,6,9,15,"LWLDL"],["Sunderland",11,2,3,6,8,17,"DWLDL"],["Manchester United",11,1,5,5,14,23,"LDLLD"],["Crystal Palace",11,2,1,8,12,27,"LLLLL"]];
+const PD={"xg":{"Everton":[14.02,14.23,10],"Crystal Palace":[14.01,22.2,10],"Newcastle":[11.54,16.93,10],"Liverpool":[15.87,13.19,10],"Manchester City":[20.09,12.81,10],"Bournemouth":[18.08,11.29,10],"Hull City":[9.54,14.56,10],"Manchester United":[17.97,17.99,10],"Brighton":[19.7,13.9,10],"Aston Villa":[13.83,18.73,10],"Ipswich":[13.51,19.83,10],"Sunderland":[15.68,16.41,10],"Nottingham Forest":[15.75,11.18,10],"Leeds":[13.41,12.57,10],"Brentford":[14.91,14.9,10],"Tottenham":[12.44,12.0,10],"Fulham":[14.59,13.92,10],"Chelsea":[14.1,15.36,10],"Arsenal":[16.16,7.63,10],"Coventry":[9.59,15.16,10]},"players":{"Arsenal":[["Raya","David Raya Martín",1,900,10,0.0,0.01,0,100,"",0],["Gabriel","Gabriel dos Santos Magalhães",2,900,10,1.47,0.25,0,100,"",1],["Ødegaard","Martin Ødegaard",3,823,10,2.4,2.48,3,100,"",3],["Rice","Declan Rice",3,822,10,0.57,2.04,0,100,"",0],["Calafiori","Riccardo Calafiori",2,767,9,1.22,1.01,0,100,"",1],["Havertz","Kai Havertz",4,731,9,2.78,0.45,0,100,"",3],["Konsa","Ezri Konsa Ngoyo",2,731,8,0.64,0.04,0,100,"",1],["Saka","Bukayo Saka",3,596,7,3.63,1.2,1,0,"Thigh injury - Unknown return date",3],["White","Benjamin White",2,532,7,0.18,0.83,0,100,"",0],["Tzolis","Christos Tzolis",3,513,7,0.44,0.9,0,100,"",0],["Lewis-Skelly","Myles Lewis-Skelly",3,428,6,0.22,0.64,0,100,"",0],["Madueke","Noni Madueke",3,428,4,0.9,1.54,0,100,"",1],["Bruno G.","Bruno Guimarães Rodriguez Moura",3,386,4,0.36,0.37,4,100,"",2],["J.Timber","Jurriën Timber",2,335,3,0.02,0.57,0,100,"",0],["Eze","Eberechi Eze",3,230,2,0.19,0.31,0,100,"",0],["Merino","Mikel Merino Zazón",3,202,1,0.82,0.36,0,100,"",0],["Gyökeres","Viktor Gyökeres",4,180,1,0.11,0.49,2,100,"",0],["Mosquera","Cristhian Mosquera",2,168,2,0.0,0.01,0,100,"",0],["Zubimendi","Martín Zubimendi Ibáñez",3,100,0,0.21,0.05,0,100,"",0],["Dowman","Max Dowman",3,19,0,0.0,0.09,0,0,"Suspended until 29 Nov",0]],"Aston Villa":[["Lindelöf","Victor Lindelöf",2,900,10,0.44,0.18,0,100,"",0],["Kamara","Boubacar Kamara",3,881,10,0.21,0.29,0,100,"",0],["Suzuki","Zion Suzuki",1,810,9,0.0,0.01,0,100,"",0],["McGinn","John McGinn",3,790,9,3.22,0.82,1,100,"",2],["N.Jackson","Nicolas Jackson",4,722,9,3.46,0.9,3,100,"",6],["Cash","Matty Cash",2,656,7,0.21,0.22,0,100,"",0],["Maatsen","Ian Maatsen",2,605,7,0.4,0.51,0,100,"",0],["Buendía","Emiliano Buendía Stati",3,583,7,1.59,0.47,2,100,"",1],["Pau","Pau Torres",2,470,6,0.34,0.04,0,100,"",0],["Manzambi","Johan Manzambi",3,461,6,1.67,0.87,0,75,"Calf injury - 75% chance of playing",2],["Mings","Tyrone Mings",2,441,4,0.2,0.03,0,100,"",0],["Gomes","Joao Gomes",3,402,5,0.0,0.29,0,100,"",0],["Barkley","Ross Barkley",3,384,4,0.61,0.19,0,100,"",0],["Alysson","Alysson Edward Franco da Rocha dos Santos",3,329,4,0.48,0.02,0,100,"",2],["George Hemmings","George Hemmings",3,316,4,0.07,0.18,0,100,"",0],["Wan-Bissaka","Aaron Wan-Bissaka",2,273,3,0.0,0.1,0,50,"Hamstring injury - 50% chance of playing",0],["Goretzka","Leon Goretzka",3,168,2,0.46,0.15,0,100,"",1],["Ruggeri","Matteo Ruggeri",2,158,2,0.03,0.02,0,0,"Hamstring injury - Expected back 2 Jan",0],["Mbaye","Ibrahim Mbaye",3,144,0,0.35,0.38,0,100,"",0],["M.Bizot","Marco Bizot",1,90,1,0.0,0.0,0,100,"",0],["Harwood-Bellis","Taylor Harwood-Bellis",2,90,1,0.0,0.03,0,100,"",0]],"Bournemouth":[["Petrović","Đorđe Petrović",1,900,10,0.0,0.0,0,100,"",0],["Hill","James Hill",2,900,10,0.4,0.92,0,100,"",0],["Silva","António João Pereira de Albuquerque Tavares da Silva",2,900,10,1.3,0.37,0,100,"",0],["Truffert","Adrien Truffert",2,893,10,0.17,1.03,0,100,"",0],["Rayan","Rayan Vitor Simplício Rocha",3,874,10,2.51,0.69,0,100,"",1],["Smith","Adam Smith",2,847,10,0.58,0.45,0,100,"",0],["Tavernier","Marcus Tavernier",3,840,10,4.21,1.45,3,100,"",5],["Evanilson","Francisco Evanilson de Lima Barbosa",4,837,10,4.45,1.05,0,100,"",5],["Adams","Tyler Adams",3,727,8,0.16,0.15,0,100,"",0],["Kluivert","Justin Kluivert",3,518,7,1.43,0.29,2,100,"",1],["Scott","Alex Scott",3,446,5,0.64,0.42,0,100,"",1],["Christie","Ryan Christie",3,412,5,1.03,0.78,0,100,"",0],["Cook","Lewis Cook",3,377,4,0.08,0.34,0,100,"",0],["Brooks","David Brooks",3,90,1,0.0,0.08,0,100,"",0],["Sanchez","Juanlu Sánchez",2,18,0,0.0,0.0,0,0,"Ankle injury - Unknown return date",0],["Tóth.A","Alex Tóth",3,17,0,0.0,0.0,0,0,"Hamstring injury - Unknown return date",0]],"Brentford":[["Kelleher","Caoimhín Kelleher",1,900,10,0.0,0.04,0,100,"",0],["Ajer","Kristoffer Ajer",2,900,10,0.46,0.27,0,100,"",1],["Thiago","Igor Thiago Nascimento Rodrigues",4,824,10,4.12,1.26,1,0,"Suspended until 5 Dec",2],["Janelt","Vitaly Janelt",3,810,9,0.53,0.63,0,100,"",2],["Schade","Kevin Schade",3,777,9,2.44,0.34,2,100,"",3],["Lewis-Potter","Keane Lewis-Potter",3,773,10,1.41,1.02,0,100,"",2],["Kayode","Michael Kayode",2,744,9,0.59,0.76,0,100,"",1],["M.Sangaré","Mamadou Sangaré",3,613,7,0.48,0.78,0,100,"",0],["Anthony","Jaidon Anthony",3,473,5,1.68,0.8,0,100,"",1],["O.Dango","Dango Ouattara",3,440,6,1.06,0.77,0,100,"",1],["Yarmoliuk","Yehor Yarmoliuk",3,379,4,0.19,0.32,0,100,"",1],["Damsgaard","Mikkel Damsgaard",3,352,3,0.26,0.95,0,100,"",0],["Hickey","Aaron Hickey",2,350,3,0.08,0.08,0,100,"",0],["Van den Berg","Sepp van den Berg",2,318,4,0.16,0.21,0,100,"",0],["Jensen","Mathias Jensen",3,316,4,0.18,0.51,3,100,"",0],["Schuster","Jannik Schuster",2,298,3,0.1,0.54,0,100,"",0],["Collins","Nathan Collins",2,241,3,0.51,0.05,0,100,"",0],["Diouf","El Hadji Malick Diouf",2,185,1,0.11,0.09,0,100,"",0],["Carvalho","Fábio Freitas Gouveia Carvalho",3,3,0,0.43,0.0,0,0,"Knock - Expected back 23 Nov",1],["Henry","Rico Henry",2,2,0,0.0,0.0,0,0,"Hip injury - Unknown return date",0]],"Brighton":[["Verbruggen","Bart Verbruggen",1,900,10,0.0,0.21,0,100,"",0],["Vuskovic","Luka Vušković",2,887,10,1.25,0.22,0,100,"",1],["Groß","Pascal Groß",3,880,10,3.03,2.22,1,100,"",4],["Gomez","Diego Gómez Amarilla",3,873,10,1.35,1.15,0,100,"",2],["De Cuyper","Maxim De Cuyper",2,822,10,2.44,1.46,0,100,"",2],["Boscagli","Olivier Boscagli",2,782,10,0.14,1.0,0,100,"",0],["Dunk","Lewis Dunk",2,749,8,0.03,0.17,0,100,"",1],["Ayari","Yasin Ayari",3,741,9,2.2,0.34,0,100,"",3],["Kostoulas","Charalampos Kostoulas",4,724,9,2.59,0.22,0,100,"",3],["F.Kadıoğlu","Ferdi Kadıoğlu",2,517,7,0.15,0.16,0,100,"",0],["Andrés","José María Andrés Baixauli",3,450,6,0.54,0.31,0,100,"",1],["Costinha","João Pedro Loureiro da Costa",2,354,2,0.33,0.66,0,100,"",0],["Yalcouyé","Malick Yalcouyé",3,322,3,1.46,0.62,0,100,"",2],["Wieffer","Mats Wieffer",2,227,2,0.21,0.22,0,100,"",0],["Hinshelwood","Jack Hinshelwood",3,157,1,2.52,0.07,0,100,"",3],["Georginio","Georginio Rutter",4,154,1,0.25,0.92,0,100,"",0],["Struijk","Pascal Struijk",2,154,2,0.31,0.01,0,0,"Hamstring injury - Expected back 8 Nov",0],["Yohanna","Zadok Yohanna",3,12,0,0.0,0.03,0,0,"Unspecified injury - Expected back 22 Nov",0]],"Chelsea":[["Rogers","Morgan Rogers",3,880,10,3.04,1.51,0,100,"",5],["Palmer","Cole Palmer",3,878,10,2.55,1.18,1,100,"",3],["Colwill","Levi Samuels Colwill",2,746,9,0.01,0.31,0,100,"",0],["Neto","Pedro Lomba Neto",3,738,9,1.82,1.0,0,100,"",3],["Lacroix","Maxence Lacroix",2,634,7,0.4,0.22,0,0,"Hamstring injury - Unknown return date",0],["Acheampong","Josh Acheampong",2,581,6,0.06,0.07,0,75,"Unspecified injury - 75% chance of playing",0],["Martinez","Emiliano Martínez Romero",1,524,6,0.0,0.01,0,75,"Head injury - 75% chance of playing",0],["João Pedro","João Pedro Junqueira de Jesus",4,521,6,3.05,0.31,0,0,"Thigh injury - Unknown return date",5],["Fofana","Wesley Fofana",2,492,6,0.19,0.12,0,100,"",0],["Lavia","Roméo Lavia",3,457,6,0.77,0.15,0,100,"",1],["Henderson","Jordan Henderson",3,446,5,0.48,0.57,0,100,"",2],["Caicedo","Moisés Caicedo Corozo",3,440,5,0.05,0.09,0,100,"",0],["Hato","Jorrel Hato",2,412,6,0.01,0.23,0,0,"Unspecified injury - Unknown return date",0],["Chavarria","Pep Chavarría",2,392,3,0.04,0.43,0,100,"",0],["Gusto","Malo Gusto",2,305,3,0.14,0.36,0,100,"",0],["James","Reece James",2,292,3,0.33,0.26,0,0,"Knee injury - Unknown return date",0],["Penders","Mike Penders",1,285,3,0.0,0.0,0,100,"",0],["Palestra","Marco Palestra",2,178,2,0.0,0.15,0,100,"",0],["Estêvão","Estêvão Almeida de Oliveira Gonçalves",3,178,1,0.37,0.69,2,100,"",0],["Welbeck","Danny Welbeck",4,126,1,0.14,0.14,0,100,"",0],["Barco","Valentín Barco",3,118,1,0.58,0.11,0,100,"",0],["Quenda","Geovany Quenda",3,111,1,0.07,0.02,0,100,"",0],["Sánchez","Robert Lynch Sánchez",1,90,1,0.0,0.01,0,0,"Has joined Como on loan for the rest of the season",0]],"Coventry":[["Rushworth","Carl Rushworth",1,900,10,0.0,0.03,0,100,"",0],["Dasilva","Jay Dasilva",2,894,10,0.53,0.76,0,100,"",1],["van Ewijk","Milan van Ewijk",2,810,9,0.01,0.58,0,100,"",0],["Pinnock","Ethan Pinnock",2,732,8,0.17,0.21,0,100,"",0],["Rudoni","Jack Rudoni",3,730,9,2.23,1.68,1,100,"",3],["Grimes","Matt Grimes",3,716,8,0.17,0.24,4,100,"",0],["Thomas","Bobby Thomas",2,676,8,0.6,0.37,0,50,"Calf injury - 50% chance of playing",0],["Yirenkyi","Caleb Yirenkyi",3,647,8,0.15,0.2,0,100,"",0],["Thomas-Asante","Brandon Thomas-Asante",4,495,5,0.64,0.08,5,100,"",0],["Awoniyi","Taiwo Awoniyi",4,442,5,1.94,0.05,6,100,"",1],["Sakamoto","Tatsuhiro Sakamoto",3,398,4,0.54,0.09,0,100,"",1],["Onyeka","Frank Onyeka",3,379,4,0.06,0.23,0,50,"Groin injury - 50% chance of playing",0],["Amenda","Aurèle Amenda",2,360,4,0.02,0.39,0,0,"Calf injury - Unknown return date",0],["Mason-Clark","Ephron Mason-Clark",3,326,5,0.51,0.37,0,100,"",0],["Mfuni","Stephen Mfuni",2,307,3,0.36,0.03,0,100,"",1],["Cherif","Sidiki Cherif",4,253,3,0.39,0.02,0,100,"",1],["Torp","Victor Torp",3,227,2,0.23,0.33,3,100,"",0],["Tchaouna","Loum Tchaouna",3,215,2,0.39,0.18,0,100,"",0],["Gboho","Yann Gboho",3,143,2,0.25,0.06,0,100,"",1],["Simms","Ellis Simms",4,116,1,0.4,0.01,0,100,"",1]],"Crystal Palace":[["Richards","Chris Richards",2,900,10,0.22,0.11,0,100,"",0],["Wharton","Adam Wharton",3,883,10,0.41,1.38,0,100,"",0],["Kamada","Daichi Kamada",3,877,10,1.3,0.65,0,100,"",1],["Mitchell","Tyrick Mitchell",2,869,10,0.79,0.94,0,100,"",2],["Canvot","Jaydee Canvot",2,720,8,0.05,0.17,0,100,"",0],["Yeremy","Yéremy Pino Santos",3,684,9,1.61,1.16,0,100,"",1],["Khalaili","Anan Khalaili",2,682,7,1.24,0.65,0,100,"",1],["Strand Larsen","Jørgen Strand Larsen",4,511,6,1.48,0.53,0,75,"Ankle injury - 75% chance of playing",1],["Henderson","Dean Henderson",1,450,5,0.0,0.0,0,100,"",0],["Benitez","Walter Benítez",1,450,5,0.0,0.0,0,100,"",0],["Timber","Quinten Timber",3,447,6,0.49,0.16,0,100,"",0],["Disasi","Axel Disasi",2,409,5,0.32,0.06,0,100,"",0],["Nketiah","Eddie Nketiah",4,287,3,2.15,0.63,2,100,"",1],["McNeil","Dwight McNeil",3,271,3,0.22,0.26,0,100,"",0],["Lerma","Jefferson Lerma Solís",3,251,2,1.0,0.04,0,100,"",1],["Tomiyasu","Takehiro Tomiyasu",2,189,2,0.0,0.03,0,0,"Calf injury - Expected back 21 Nov",0],["Mateta","Jean-Philippe Mateta",4,164,3,1.96,0.04,1,0,"Suspended until 2 Dec",0],["Mingueza","Oscar Mingueza",2,161,2,0.0,0.11,0,100,"",0],["Ahanor","Honest Ahanor",2,160,2,0.0,0.01,0,100,"",0],["Chadi Riad","Chadi Riad Dnanou",2,72,1,0.0,0.01,0,0,"Knee injury - Unknown return date",0],["Sarr","Ismaïla Sarr",3,15,0,0.0,0.01,3,0,"Groin injury - Expected back 21 Nov",0]],"Everton":[["Pickford","Jordan Pickford",1,900,10,0.0,0.04,0,100,"",0],["Tarkowski","James Tarkowski",2,900,10,0.18,0.11,0,100,"",1],["Dewsbury-Hall","Kiernan Dewsbury-Hall",3,895,10,1.78,1.39,0,100,"",3],["Armstrong","Harrison Armstrong",3,859,10,0.85,0.78,0,100,"",0],["Barry","Thierno Barry",4,851,10,7.29,0.48,1,100,"",6],["Branthwaite","Jarrad Branthwaite",2,799,9,0.35,0.23,0,100,"",0],["Mykolenko","Vitalii Mykolenko",2,793,9,0.18,0.61,0,100,"",0],["Garner","James Garner",3,778,9,0.48,0.73,2,100,"",0],["George","Tyrique George",3,637,7,0.57,1.19,0,100,"",1],["Röhl","Merlin Röhl",3,591,7,0.08,0.35,0,100,"",0],["Johnson","Brennan Johnson",3,406,5,1.07,0.39,0,100,"",0],["Maitland-Niles","Ainsley Maitland-Niles",2,308,4,0.06,0.74,0,100,"",1],["Grealish","Jack Grealish",3,304,3,0.11,0.81,0,100,"",0],["O'Brien","Jake O'Brien",2,225,2,0.2,0.09,0,100,"",0],["Hackney","Hayden Hackney",3,183,1,0.12,0.17,0,100,"",0],["Dibling","Tyler Dibling",3,118,1,0.21,0.58,0,100,"",0],["Keane","Michael Keane",2,99,1,0.01,0.01,0,100,"",0],["Beto","Norberto Bercique Gomes Betuncal",4,31,0,0.09,0.0,0,0,"Has joined Fiorentina permanently",0]],"Fulham":[["Leno","Bernd Leno",1,900,10,0.0,0.0,0,100,"",0],["Bassey","Calvin Bassey",2,900,10,0.4,0.15,0,100,"",0],["Iwobi","Alex Iwobi",3,821,10,1.35,2.94,3,100,"",1],["Gonzalo","Gonzalo García",4,819,10,4.05,0.76,1,100,"",1],["King","Josh King",3,806,10,2.01,1.36,0,100,"",2],["Robinson","Antonee Robinson",2,789,9,0.41,0.6,2,100,"",0],["Castagne","Timothy Castagne",2,750,9,0.81,0.97,0,100,"",0],["Berge","Sander Berge",3,736,8,0.35,0.53,0,100,"",0],["Charles","Shea Charles",3,733,8,0.69,0.69,0,100,"",0],["Bobb","Oscar Bobb",3,729,10,1.83,1.71,0,100,"",1],["Affengruber","David Affengruber",2,630,7,0.27,0.08,0,100,"",0],["Palacios","César Palacios",3,276,3,1.02,0.05,0,100,"",1],["Andersen","Joachim Andersen",2,190,2,0.0,0.1,0,100,"",0],["Sessegnon","Ryan Sessegnon",2,165,1,0.29,0.46,0,100,"",1],["Tete","Kenny Tete",2,150,1,0.0,0.22,0,100,"",0],["Larsson","Hugo Larsson",3,105,1,0.19,0.24,0,100,"",0],["Muniz","Rodrigo Muniz Carvalho",4,96,0,0.61,0.0,0,100,"",1],["J.Cuenca","Jorge Cuenca Barreno",2,90,1,0.0,0.03,0,100,"",0],["Cairney","Tom Cairney",3,36,0,0.03,0.07,0,0,"Knee injury - Expected back 21 Nov",0]],"Hull City":[["Tzolakis","Konstantinos Tzolakis",1,900,10,0.0,0.0,0,100,"",0],["McBurnie","Oli McBurnie",4,886,10,2.22,0.26,1,100,"",2],["Slater","Regan Slater",3,854,10,0.31,0.82,0,100,"",0],["Ajayi","Semi Ajayi",2,851,10,0.78,0.04,0,100,"",1],["Egan","John Egan",2,842,10,0.32,0.16,0,100,"",0],["Coyle","Lewie Coyle",2,728,10,0.24,0.09,0,100,"",0],["Giles","Ryan Giles",2,698,8,0.02,0.5,0,100,"",0],["Belloumi","Mohamed Belloumi",3,685,8,1.29,0.9,0,75,"Hamstring injury - 75% chance of playing",3],["Mendy","Nobel Mendy",2,519,7,0.62,0.0,0,100,"",1],["Stroud","Elliot Stroud",3,498,7,0.11,0.14,0,100,"",0],["Crooks","Matt Crooks",3,379,5,0.0,0.14,0,100,"",0],["Iroegbunam","Tim Iroegbunam",3,361,3,0.52,0.16,0,100,"",1],["Herrington","Lucas Herrington",2,353,3,0.02,0.05,0,100,"",0],["Thomas","Sorba Thomas",3,271,3,0.22,0.64,0,100,"",0],["Gourna-Douath","Lucas Gourna-Douath",3,228,2,0.03,0.04,0,100,"",0],["Cho","Mohamed-Ali Cho",3,186,1,0.88,0.85,0,100,"",1],["Norton-Cuffy","Brooke Norton-Cuffy",2,168,1,0.09,0.01,0,100,"",0],["Gelhardt","Joe Gelhardt",3,128,1,1.24,0.08,0,100,"",1],["Morita","Hidemasa Morita",3,106,1,0.0,0.01,0,0,"Groin injury - Unknown return date",0],["Drameh","Cody Drameh",2,65,0,0.05,0.0,0,0,"Has joined Genoa permanently",0],["Millar","Liam Millar",3,50,0,0.58,0.0,0,0,"Has joined Birmingham on loan for the rest of the season",1],["Targett","Matt Targett",2,5,0,0.0,0.0,0,0,"Ankle injury - Unknown return date",0]],"Ipswich":[["Diop","Issa Diop",2,900,10,0.1,0.18,0,100,"",0],["O'Shea","Dara O'Shea",2,900,10,0.3,0.33,0,100,"",1],["Davis","Leif Davis",2,900,10,1.64,0.68,0,100,"",2],["Enciso","Julio Enciso",3,825,10,2.1,2.13,0,100,"",2],["Palacios","Exequiel Palacios",3,662,7,0.0,0.34,0,100,"",0],["Emersonn","Emersonn Correia da Silva",4,652,10,2.71,0.19,0,100,"",2],["Ouattara","Abdoul Ouattara",2,581,6,0.19,0.49,0,100,"",1],["Walton","Christian Walton",1,540,6,0.0,0.03,0,100,"",0],["Fatawu","Abdul Fatawu",3,537,7,0.38,1.34,0,100,"",0],["Maeda","Daizen Maeda",3,510,6,1.2,0.05,0,100,"",1],["Lukić","Saša Lukić",3,490,6,0.02,0.46,0,100,"",0],["Greaves","Jacob Greaves",2,447,5,0.02,0.08,0,100,"",0],["Florentino","Florentino Ibrain Morris Luís",3,399,5,0.22,0.19,0,100,"",1],["Scherpen","Kjell Scherpen",1,360,4,0.0,0.01,0,100,"",0],["Philogene","Jaden Philogene",3,295,4,0.25,0.06,3,100,"",0],["Clarke","Jack Clarke",3,285,2,1.18,0.42,1,100,"",2],["Flemming","Zian Flemming",4,170,0,1.72,0.03,2,100,"",2],["Núñez","Marcelino Núñez",3,140,2,0.03,0.05,0,100,"",0],["Akpom","Chuba Akpom",4,119,0,1.3,0.0,0,100,"",1]],"Leeds":[["Muharemović","Tarik Muharemović",2,900,10,0.65,0.24,0,100,"",0],["Ampadu","Ethan Ampadu",3,900,10,0.25,0.5,0,100,"",0],["Trafford","James Trafford",1,900,10,0.0,0.02,0,100,"",0],["Justin","James Justin",2,881,10,0.48,1.18,0,100,"",1],["Calvert-Lewin","Dominic Calvert-Lewin",4,863,10,4.25,0.38,1,100,"",3],["Bogle","Jayden Bogle",2,810,10,1.76,0.82,0,100,"",2],["Elvedi","Nico Elvedi",2,681,7,0.51,0.61,0,100,"",0],["Stach","Anton Stach",3,676,7,1.5,0.53,0,50,"Foot injury - 50% chance of playing",1],["Tanaka","Tanaka Ao",3,633,8,1.27,0.1,0,100,"",0],["Gudmundsson","Gabriel Gudmundsson",2,631,8,0.09,0.3,0,75,"Hamstring injury - 75% chance of playing",0],["Okafor","Noah Okafor",3,480,6,0.85,0.44,0,100,"",2],["Wilson","Harry Wilson",3,325,3,0.14,0.31,0,100,"",0],["Aaronson","Brenden Aaronson",3,283,3,0.01,0.02,0,100,"",0],["Bijol","Jaka Bijol",2,258,3,0.13,0.0,0,100,"",0],["Nmecha","Lukas Nmecha",4,197,1,0.69,0.24,2,100,"",0],["Longstaff","Sean Longstaff",3,135,1,0.43,0.16,0,100,"",0],["Rodon","Joe Rodon",2,124,2,0.03,0.06,0,100,"",0],["James","Daniel James",3,116,1,0.35,0.04,0,100,"",0]],"Liverpool":[["A.Becker","Alisson Becker",1,900,10,0.0,0.01,0,100,"",0],["Virgil","Virgil van Dijk",2,900,10,0.42,0.32,0,75,"Unspecified injury - 75% chance of playing",0],["Jacquet","Jeremy Jacquet",2,862,10,0.53,0.25,0,100,"",0],["Kerkez","Milos Kerkez",2,822,9,0.19,0.33,0,100,"",0],["Wirtz","Florian Wirtz",3,791,10,1.83,1.23,4,100,"",1],["Mac Allister","Alexis Mac Allister",3,756,8,0.96,1.06,5,100,"",1],["Isak","Alexander Isak",4,747,9,4.88,0.28,2,100,"",7],["Araujo","Ronald Araujo",2,663,8,1.05,0.14,0,100,"",0],["Gakpo","Cody Gakpo",3,601,7,1.24,1.91,3,100,"",1],["Barcola","Bradley Barcola",3,579,7,1.41,0.91,0,100,"",0],["Szoboszlai","Dominik Szoboszlai",3,571,7,1.54,1.6,1,100,"",1],["Munoz","Victor Munoz",3,455,5,0.79,0.41,0,100,"",2],["Gravenberch","Ryan Gravenberch",3,341,4,0.17,0.17,0,75,"Foot injury - 75% chance of playing",0],["Nyoni","Trey Nyoni",3,223,1,0.09,0.18,0,100,"",0],["Ngumoha","Rio Ngumoha",3,202,1,0.29,0.21,0,100,"",0],["Frimpong","Jeremie Frimpong",2,199,2,0.01,0.24,0,0,"Hamstring injury - Unknown return date",0],["Koumas","Lewis Koumas",3,130,1,0.43,0.01,0,100,"",0]],"Manchester City":[["Donnarumma","Gianluigi Donnarumma",1,900,10,0.0,0.0,0,100,"",0],["Rúben","Rúben dos Santos Gato Alves Dias",2,900,10,0.51,0.9,0,100,"",0],["Haaland","Erling Haaland",4,889,10,7.06,0.87,1,100,"",9],["Anderson","Elliot Anderson",3,786,9,0.3,1.45,0,100,"",0],["Ndiaye","Iliman Ndiaye",3,766,9,1.74,1.14,0,100,"",0],["Guéhi","Marc Guéhi",2,720,9,0.95,0.86,0,75,"Unspecified injury - 75% chance of playing",1],["Gvardiol","Joško Gvardiol",2,700,8,0.8,0.99,0,75,"Unspecified injury - 75% chance of playing",1],["Enzo","Enzo Fernández",3,620,7,1.56,1.43,0,100,"",1],["Cherki","Rayan Cherki",3,562,7,1.92,1.86,0,100,"",5],["Semenyo","Antoine Semenyo",3,553,6,0.34,1.47,2,0,"Knee injury - Unknown return date",2],["Khusanov","Abdukodir Khusanov",2,552,6,0.08,0.33,0,100,"",0],["Matheus N.","Matheus Nunes",2,513,5,0.15,0.58,4,100,"",0],["Doku","Jérémy Doku",3,395,4,0.86,1.69,3,100,"",1],["Foden","Phil Foden",3,361,4,2.31,1.63,0,100,"",1],["O'Reilly","Nico O'Reilly",2,359,4,1.46,0.6,0,100,"",0],["Bouaddi","Ayyoub Bouaddi",3,176,2,0.02,0.18,0,100,"",0],["Lewis","Rico Lewis",2,101,1,0.17,0.03,0,100,"",0],["Kovačić","Mateo Kovačić",3,91,1,0.0,0.19,0,100,"",0]],"Manchester United":[["Lammens","Senne Lammens",1,900,10,0.0,0.04,0,100,"",0],["Mbeumo","Bryan Mbeumo",3,892,10,4.63,1.29,2,100,"",4],["Maguire","Harry Maguire",2,855,10,0.32,0.52,0,75,"Back injury - 75% chance of playing",0],["B.Fernandes","Bruno Borges Fernandes",3,810,9,3.94,2.17,1,100,"",4],["Dalot","Diogo Dalot Teixeira",2,712,8,0.28,0.4,0,100,"",0],["Cunha","Matheus Santos Carneiro da Cunha",3,703,8,1.46,1.33,0,100,"",1],["Tielemans","Youri Tielemans",3,653,9,0.96,1.16,3,100,"",1],["Martinez","Lisandro Martínez",2,582,7,0.24,0.85,0,100,"",0],["Mainoo","Kobbie Mainoo",3,566,6,0.42,0.71,0,100,"",0],["Yoro","Leny Yoro",2,440,5,0.18,0.28,0,100,"",0],["Shaw","Luke Shaw",2,425,5,0.03,0.59,0,0,"Unspecified injury - Unknown return date",0],["Amad","Amad Diallo",3,366,5,1.09,0.23,0,100,"",0],["Rashford","Marcus Rashford",3,352,4,0.78,0.43,0,0,"Hip injury - Unknown return date",0],["Andrey Santos","Andrey Nascimento dos Santos",3,327,4,0.19,0.3,0,100,"",0],["Baleba","Carlos Baleba",3,232,3,0.14,0.05,0,0,"Hamstring injury - Unknown return date",0],["Mazraoui","Noussair Mazraoui",2,232,2,0.24,0.12,0,100,"",0],["Heaven","Ayden Heaven",2,224,2,0.12,0.04,0,100,"",0],["Dorgu","Patrick Dorgu",3,195,2,1.13,0.25,0,75,"Hamstring injury - 75% chance of playing",1],["Mount","Mason Mount",3,164,1,0.94,0.18,0,100,"",0],["Šeško","Benjamin Sesko",4,76,0,0.39,0.01,0,0,"Shin injury - Unknown return date",1]],"Newcastle":[["Horníček","Lukás Hornícek",1,900,10,0.0,0.0,0,100,"",0],["Hall","Lewis Hall",2,899,10,0.51,1.0,0,100,"",1],["Barnes","Harvey Barnes",3,886,10,2.2,0.96,0,100,"",2],["Thiaw","Malick Thiaw",2,715,8,0.0,0.16,0,100,"",0],["Wissa","Yoane Wissa",4,707,8,3.41,0.19,1,100,"",1],["Botman","Sven Botman",2,630,7,0.21,0.22,0,100,"",1],["Dedić","Amar Dedic",2,624,7,0.18,0.39,0,100,"",0],["L.Miley","Lewis Miley",3,573,7,0.05,0.47,0,100,"",0],["Willock","Joe Willock",3,565,7,1.31,0.39,0,100,"",2],["N.Gonzalez","Nico González Iglesias",3,557,8,0.05,0.64,0,100,"",0],["J.Murphy","Jacob Murphy",3,433,5,0.31,1.08,0,100,"",1],["Osula","William Osula",4,351,4,0.81,0.18,2,100,"",1],["Steur","Sean Steur",3,327,3,0.06,0.12,0,100,"",0],["Elanga","Anthony Elanga",3,325,4,0.77,0.42,0,100,"",2],["Fernandez-Pardo","Matias Fernandez-Pardo",4,318,4,0.62,0.25,0,100,"",0],["Joelinton","Joelinton Cássio Apolinário de Lira",3,278,3,0.16,0.11,0,0,"Unspecified injury - Unknown return date",0],["Burn","Dan Burn",2,272,3,0.19,0.06,0,100,"",0],["Schär","Fabian Schär",2,210,2,0.12,0.04,0,100,"",0],["Touré","Bazoumana Touré",3,118,0,0.37,0.28,0,100,"",1],["J.Ramsey","Jacob Ramsey",3,97,0,0.19,0.16,0,100,"",1],["Woltemade","Nick Woltemade",4,19,0,0.02,0.01,0,0,"Has joined Juventus on loan for the rest of the season",0]],"Nottingham Forest":[["Sels","Matz Sels",1,900,10,0.0,0.02,0,100,"",0],["Murillo","Murillo Costa dos Santos",2,899,10,1.25,0.66,0,100,"",0],["N.Williams","Neco Williams",2,893,10,0.96,1.16,0,100,"",1],["McAtee","James McAtee",3,834,10,0.92,1.59,0,100,"",0],["Gibbs-White","Morgan Gibbs-White",3,810,9,2.54,2.36,1,100,"",1],["Schlager","Xaver Schlager",3,756,9,0.37,0.41,0,100,"",0],["Jair Cunha","Jair Paula da Cunha Filho",2,714,8,0.65,0.09,0,100,"",1],["Delap","Liam Delap",4,678,8,2.95,0.51,3,100,"",3],["Muñoz","Daniel Muñoz Mejía",2,636,7,1.1,0.68,0,100,"",0],["Ndoye","Dan Ndoye",3,616,9,2.33,1.36,0,100,"",2],["Milenković","Nikola Milenković",2,540,6,0.21,0.11,0,100,"",0],["Aina","Ola Aina",2,433,6,0.06,0.54,0,100,"",0],["Diomande","Ousmane Diomande",2,343,4,0.23,0.02,0,100,"",0],["Igor Jesus","Igor Jesus Maciel da Cruz",4,260,2,1.25,0.08,4,100,"",1],["I.Sangaré","Ibrahim Sangaré",3,156,1,0.09,0.04,0,100,"",0],["Yates","Ryan Yates",3,123,1,0.3,0.01,0,100,"",0],["Wood","Chris Wood",4,111,0,0.63,0.01,2,100,"",0],["Dominguez","Nicolás Domínguez",3,74,1,0.0,0.01,0,0,"Muscular injury - Expected back 30 Dec",0]],"Tottenham":[["Van Hecke","Jan Paul van Hecke",2,900,10,1.7,0.72,0,100,"",2],["Kinsky","Antonín Kinský",1,900,10,0.0,0.0,0,100,"",0],["Tonali","Sandro Tonali",3,877,10,0.4,1.35,0,100,"",0],["Van de Ven","Micky van de Ven",2,736,8,0.67,0.18,0,100,"",0],["Gray","Archie Gray",3,712,8,0.52,0.2,0,100,"",1],["Robertson","Andrew Robertson",2,664,8,0.27,1.45,0,100,"",0],["Marmoush","Omar Marmoush",4,653,8,1.04,0.33,2,100,"",1],["Kudus","Mohammed Kudus",3,534,5,1.27,0.86,3,100,"",0],["Fernandes","Mateus Fernandes",3,513,6,0.35,0.96,0,100,"",0],["Solanke","Dominic Solanke-Mitchell",4,487,5,1.9,0.14,1,100,"",1],["Tel","Mathys Tel",3,477,6,0.66,0.53,0,75,"Ankle injury - 75% chance of playing",1],["Bentancur","Rodrigo Bentancur",3,406,4,0.36,0.16,0,100,"",0],["Pedro Porro","Pedro Porro Sauceda",2,332,4,0.56,0.31,0,100,"",0],["Sávio","Sávio Moreira de Oliveira",3,330,4,0.54,0.95,0,0,"Muscular injury - Expected back 21 Nov",0],["Gallagher","Conor Gallagher",3,316,3,1.43,0.2,0,100,"",1],["Maddison","James Maddison",3,193,2,0.16,0.1,0,100,"",1],["Senesi","Marcos Senesi Barón",2,178,2,0.0,0.07,0,100,"",0],["Udogie","Destiny Udogie",2,172,2,0.0,0.29,0,100,"",0],["Bergvall","Lucas Bergvall",3,143,2,0.12,0.29,0,0,"Knee injury - Unknown return date",0],["Moore","Mikey Moore",3,89,1,0.4,0.02,0,0,"Has joined FC Köln on loan for the rest of the season",0],["Richarlison","Richarlison de Andrade",4,67,1,0.0,0.0,0,0,"not included in squad.",0],["Mudryk","Mykhailo Mudryk",3,16,0,0.0,0.0,0,0,"Ankle injury - Unknown return date",0]],"Sunderland":[["Roefs","Robin Roefs",1,900,10,0.0,0.03,0,100,"",0],["E.Le Fée","Enzo Le Fée",3,863,10,3.83,1.86,1,100,"",3],["Sadiki","Noah Sadiki",3,844,10,0.44,0.41,0,100,"",0],["Xhaka","Granit Xhaka",3,813,10,0.15,1.82,0,75,"Calf injury - 75% chance of playing",0],["Reinildo","Reinildo Mandava",2,792,9,0.03,0.36,0,100,"",0],["Mukiele","Nordi Mukiele",2,681,8,0.83,0.34,0,100,"",0],["Hume","Trai Hume",2,640,7,0.53,0.36,0,100,"",0],["Brobbey","Brian Brobbey",4,619,8,4.21,0.13,0,75,"Muscular injury - 75% chance of playing",3],["Meunier","Thomas Meunier",2,534,7,0.49,0.61,0,100,"",0],["N.Angulo","Nilson Angulo",3,521,8,0.79,0.26,0,100,"",1],["Ballard","Daniel Ballard",2,450,5,0.31,0.16,0,0,"Hamstring injury - Unknown return date",0],["Danso","Kevin Danso",2,376,5,0.3,0.2,0,100,"",0],["O'Nien","Luke O'Nien",2,367,4,0.33,0.14,0,100,"",0],["Isidor","Wilson Isidor",4,263,1,2.24,0.05,0,100,"",1],["Rigg","Chris Rigg",3,229,3,0.24,0.04,0,100,"",0],["Alderete","Omar Alderete",2,209,2,0.02,0.02,0,100,"",0],["Talbi","Chemsdine Talbi",3,162,1,0.27,0.34,0,100,"",0],["Fofana","Malick Fofana",3,131,0,0.42,0.03,0,100,"",0],["Ahoka","Jules Ahoka",3,111,0,0.0,0.02,0,100,"",0],["Methalie","Dayann Méthalie",2,107,1,0.03,0.01,0,100,"",0],["Diarra","Habib Diarra",3,70,0,0.03,0.16,2,0,"Muscular injury - Unknown return date",0],["Mundle","Romaine Mundle",3,1,0,0.17,0.0,0,0,"Knee injury - Unknown return date",0]]}};
+const DATA_ASOF="gameweek 10 (8 Nov)",NEWS_ASOF="12 Nov";
+const slug=s=>String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const fxId=(ko,h,a)=>String(ko||"").slice(0,10)+"_"+slug(h)+"_"+slug(a);
+const BLANKREF=()=>({name:"",cards:"",reds:"",pens:"",hw:"",hd:"",hl:"",aw:"",ad:"",al:"",note:""});
+const NOREF=t=>Object.assign(BLANKREF(),{note:t||"Referee not confirmed yet."});
+const P=(name,team,role,side,stat,on,note,chance,auto)=>({name,team,role,side,stat,on,note,chance:chance??null,auto:!!auto});
+const FX=(home,away,ko,when,o={})=>Object.assign({id:fxId(ko,home,away),home,away,ko,when,derby:false,h2h:"",h2hW:1,odds:["","",""],mkt:40,hRest:0,aRest:0,hOther:0,aOther:0,abs:[],ref:NOREF(),notes:[]},o);
+const SEED_FX=[
+FX("Nottingham Forest","Chelsea","2026-11-27T20:00:00Z","Fri 27 Nov, 20:00 · City Ground"),
+FX("Leeds","Coventry","2026-11-28T15:00:00Z","Sat 28 Nov, 15:00 · Elland Road",{abs:[P("Taiwo Awoniyi","a","reg","att","doubt",true,"Ankle, about 75% chance of playing")]}),
+FX("Manchester United","Brentford","2026-11-28T15:00:00Z","Sat 28 Nov, 15:00 · Old Trafford",{abs:[P("Igor Thiago","a","key","att","out",true,"Suspended, game 2 of 3"),P("Nathan Collins","a","key","def","doubt",true,"Injury, missed the Everton game"),P("Aaron Hickey","a","reg","def","doubt",true,"Hamstring, about 75% chance of playing")],notes:["Brentford won 4-0 against Everton on Monday"]}),
+FX("Ipswich","Aston Villa","2026-11-28T17:30:00Z","Sat 28 Nov, 17:30 · Portman Road",{aRest:-2,abs:[P("Matty Cash","a","reg","def","doubt",true,"Concussion, due back around 28 Nov"),P("Matteo Ruggeri","a","reg","def","out",true,"Thigh"),P("Amadou Onana","a","key","both","out",false,"Knee, long-term")],notes:["Villa played Galatasaray in the Champions League on Tuesday"]}),
+FX("Everton","Liverpool","2026-11-29T12:00:00Z","Sun 29 Nov, 12:00 · Hill Dickinson Stadium",{derby:true,h2h:"L 1-2; L 1-2; L 0-1; D 2-2; W 2-0; L 0-2",odds:["4.10","3.75","1.91"],aRest:-3,
+ abs:[P("James Tarkowski","h","key","def","out",true,"Suspended, game 1 of 3"),P("Cody Gakpo","a","reg","att","out",true,"Calf"),P("Ryan Gravenberch","a","key","both","doubt",true,"Heel"),P("Hugo Ekitiké","a","key","att","out",false,"Achilles, long-term"),P("Conor Bradley","a","reg","def","out",false,"Knee, long-term"),P("Giovanni Leoni","a","squad","def","out",false,"ACL, long-term")],
+ ref:{name:"Michael Oliver",cards:"3.4",reds:"0.13",pens:"0.30",hw:19,hd:22,hl:17,aw:"",ad:"",al:"",note:"2026/27 so far: 3.38 cards a game over 8 matches, with 3 reds. Career: about 0.07 reds and 0.35 penalties a game, so reds are blended towards his career rate. Everton's record covers 58 Premier League games, 2010 to 2026."},
+ notes:["Liverpool played Club Brugge in the Champions League in midweek","Everton lost 4-0 at Brentford on Monday"]}),
+FX("Brighton","Newcastle","2026-11-29T14:05:00Z","Sun 29 Nov, 14:05 · Amex Stadium"),
+FX("Crystal Palace","Hull City","2026-11-29T14:05:00Z","Sun 29 Nov, 14:05 · Selhurst Park",{notes:["Palace have lost their last five league games"]}),
+FX("Fulham","Bournemouth","2026-11-29T14:05:00Z","Sun 29 Nov, 14:05 · Craven Cottage",{notes:["Bournemouth have won their last five league games"]}),
+FX("Sunderland","Tottenham","2026-11-29T14:05:00Z","Sun 29 Nov, 14:05 · Stadium of Light",{abs:[P("Daniel Ballard","h","reg","def","out",true,"Hamstring, back around 13 Dec"),P("Habib Diarra","h","reg","both","out",true,"Muscle injury, back around 13 Dec")]}),
+FX("Arsenal","Manchester City","2026-11-29T16:30:00Z","Sun 29 Nov, 16:30 · Emirates Stadium",{hRest:-2,abs:[P("Bukayo Saka","h","key","att","out",true,"Thigh, back around 20 Dec"),P("Martín Zubimendi","h","key","both","out",true,"Thigh, back around 13 Dec"),P("David Raya","h","key","def","doubt",true,"Shoulder, about 25% chance of playing"),P("Max Dowman","h","squad","att","out",true,"Suspended")],ref:NOREF("Reports name John Brooks, but the official list could not be confirmed. Enter his numbers if you want to use him."),notes:["Arsenal played Borussia Dortmund in the Champions League on Tuesday"]}),
+FX("Aston Villa","Everton","2026-12-02T20:15:00Z","Wed 2 Dec, 20:15 · Villa Park",{h2h:"L 0-1; D 0-0; W 1-0; W 3-2",hRest:-1,aRest:-2,abs:[P("James Tarkowski","a","key","def","out",true,"Suspended, game 2 of 3"),P("Amadou Onana","h","key","both","out",false,"Knee, long-term")],notes:["Everton play three days after the derby"]}),
+FX("Everton","Fulham","2026-12-06T14:00:00Z","Sun 6 Dec, 14:00 · Hill Dickinson Stadium",{h2h:"W 2-1; W 2-0; W 3-1",abs:[P("James Tarkowski","h","key","def","out",true,"Suspended, game 3 of 3")],notes:["Last three meetings all Everton wins"]})];
+const BENCH={"2026-11-27_nottingham-forest_chelsea":[.374,.274,.352],"2026-11-28_leeds_coventry":[.657,.196,.147],"2026-11-28_manchester-united_brentford":[.446,.257,.297],"2026-11-28_ipswich_aston-villa":[.269,.244,.487],"2026-11-29_everton_liverpool":[.234,.251,.515],"2026-11-29_brighton_newcastle":[.618,.209,.173],"2026-11-29_crystal-palace_hull-city":[.515,.249,.236],"2026-11-29_fulham_bournemouth":[.353,.273,.374],"2026-11-29_sunderland_tottenham":[.267,.276,.457],"2026-11-29_arsenal_manchester-city":[.479,.256,.265]};
+const surname=s=>slug(s).split("-").pop();
+const findPlayer=(tn,name)=>{const L=(PD.players[tn]||[]),sn=surname(name),full=slug(name);return L.find(p=>slug(p[1])===full)||L.find(p=>surname(p[1])===sn||slug(p[0])===sn||surname(p[0])===sn)||null};
+function addFplAbs(f){for(const side of ["h","a"]){const tn=side==="h"?f.home:f.away;
+  for(const p of (PD.players[tn]||[])){if(p[8]>=100||p[3]<180)continue;if(f.abs.some(a=>a.team===side&&(surname(a.name)===surname(p[1])||surname(a.name)===slug(p[0]))))continue;
+    f.abs.push(P(p[1],side,"reg","both",p[8]===0?"out":"doubt",true,(p[9]||"Unavailable")+" (FPL, "+NEWS_ASOF+")",p[8],true))}}}
+SEED_FX.forEach(f=>{if(BENCH[f.id])f.bench=BENCH[f.id];addFplAbs(f)});
+{const d=SEED_FX.find(f=>f.id==="2026-11-29_everton_liverpool");const v=d&&d.abs.find(p=>surname(p.name)==="dijk");if(v){v.on=false;v.note="Back in full training on 19 Nov, so not counted"}}
+const IMPACT={key:.07,reg:.035,squad:.015};
+// Tuned on 2023-24 to 2025-26 (see "How well it works").
+const LAST={"Liverpool":[1.613,1.307],"Bournemouth":[1.625,1.472],"Aston Villa":[1.362,1.385],"Newcastle":[1.485,1.393],"Brighton":[1.477,1.276],"Fulham":[1.266,1.38],"Sunderland":[1.04,1.383],"Tottenham":[1.143,1.406],"Manchester City":[1.93,1.1],"Chelsea":[1.694,1.385],"Crystal Palace":[1.393,1.406],"Manchester United":[1.742,1.295],"Arsenal":[1.79,0.757],"Nottingham Forest":[1.23,1.442],"Brentford":[1.551,1.416],"Leeds":[1.386,1.462],"Everton":[1.227,1.436]};
+const LAST_AVG=1.3979,PROMOTED=[1.002, 1.752],CARRY=.9,PRIOR_GAMES=8,TEMP=1,XG_W=.7;
+const CALIB=[[0,20,645,0.142,0.133],[20,30,1329,0.252,0.258],[30,40,470,0.348,0.355],[40,50,355,0.451,0.439],[50,60,283,0.549,0.541],[60,70,203,0.644,0.635],[70,100,135,0.773,0.785]];
+const K="plPredictor.v4";
+const clone=x=>JSON.parse(JSON.stringify(x));
+const fresh=()=>({teams:clone(SEED_TEAMS),xg:clone(PD.xg),fx:clone(SEED_FX),cur:SEED_FX[4].id,filter:"",sort:"ko",tableAt:"2026-11-25T00:00:00Z",snap:{}});
+let S;
+try{const s=JSON.parse(localStorage.getItem(K));S=(s&&s.teams&&s.fx)?s:null}catch(e){S=null}
+if(!S){S=fresh();try{const o=JSON.parse(localStorage.getItem("plPredictor.v3"));if(o){S.snap=o.snap||{};S.folds=o.folds||{}}}catch(e){}}
+S.snap=S.snap||{};S.xg=S.xg||clone(PD.xg);
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cur=()=>S.fx.find(f=>f.id===S.cur)||S.fx[0];
+const team=n=>S.teams.find(t=>t[0]===n);
+const ppg=s=>[...String(s||"")].reduce((a,c)=>a+(c==="W"?3:c==="D"?1:0),0)/Math.max(1,String(s||"").length);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const pois=(l,k)=>{let p=Math.exp(-l);for(let i=1;i<=k;i++)p*=l/i;return p};
+const parseH2H=s=>String(s||"").split(";").map(x=>x.trim().match(/^([WDL])\s*(\d+)\s*-\s*(\d+)/i)).filter(Boolean).map(m=>[m[1].toUpperCase(),+m[2],+m[3]]);
+const pct=x=>(x*100).toFixed(0)+"%";
+const num=(v,d)=>{const x=parseFloat(v);return isFinite(x)?x:d};
+const started=f=>f.ko&&Date.parse(f.ko)<=Date.now();
+let RES={},PRED={},db=null,canWrite=false,meta=null,MINE=null,ALL={},ME=null,USER=null,IS_OWNER=false,ALL_OK=false;
+
+// What losing a player costs, from his share of his team's minutes, xG and assists this season.
+// Someone who has hardly played counts for little, so long-term absences aren't double counted.
+function impactOf(f,p){const tn=p.team==="h"?f.home:f.away,pl=findPlayer(tn,p.name);
+  const miss=p.stat==="doubt"?(p.chance!=null?1-p.chance/100:.5):1;
+  if(!pl){const v=IMPACT[p.role]*miss;return{att:p.side!=="def"?v:0,def:p.side!=="att"?v:0,data:false}}
+  const L=PD.players[tn],g=Math.max(1,(S.xg[tn]||PD.xg[tn]||[0,0,10])[2]),tx=L.reduce((a,q)=>a+q[5]+.5*q[6],0)||1;
+  const share=Math.min(1,pl[3]/(g*90)),att=clamp((pl[5]+.5*pl[6])/tx*.6,0,.18),def=[0,.06,.03,.015,0][pl[2]]*share;
+  return{att:att*miss,def:def*miss,data:true,share}}
+const impactText=im=>[im.att>=.005?"about "+Math.round(im.att*100)+"% of their attack":"",im.def>=.005?"+"+Math.round(im.def*100)+"% goals conceded":""].filter(Boolean).join(", ")||"little impact: few minutes this season";
+const seedRand=str=>{let h=1779033703^str.length;for(let k=0;k<str.length;k++){h=Math.imul(h^str.charCodeAt(k),3432918353);h=h<<13|h>>>19}let a=h>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const wildLevel=()=>{const w=+(S.wild??50);return isFinite(w)?Math.max(0,Math.min(100,w)):50};
+function wildPick(f,M,N,fin,best){
+  const wl=wildLevel()/100;if(wl<=0)return[best[0],best[1]];
+  const rnd=seedRand("wc|"+(f.id||f.home+"|"+f.away));const g1=rnd(),u1=rnd(),g2=rnd(),u2=rnd();
+  let oc=fin[1]>Math.max(fin[0],fin[2])?1:(fin[0]>=fin[2]?0:2);
+  if(g1<wl)oc=u1<fin[0]?0:u1<fin[0]+fin[1]?1:2;
+  const cells=[];for(let i=0;i<N;i++)for(let j=0;j<N;j++)if(oc===0?i>j:oc===1?i===j:i<j)cells.push([i,j,M[i][j]]);
+  cells.sort((a,b)=>b[2]-a[2]);if(!cells.length)return[best[0],best[1]];
+  if(g2<wl){const tot=cells.reduce((a,c)=>a+c[2],0);let u=u2*tot;for(const c of cells){u-=c[2];if(u<=0)return[c[0],c[1]]}}
+  {const tot=cells.reduce((a,c)=>a+c[2],0),ei=Math.round(cells.reduce((a,c)=>a+c[0]*c[2],0)/tot-(oc===0?.2:0)),ej=Math.round(cells.reduce((a,c)=>a+c[1]*c[2],0)/tot-(oc===2?.2:0));
+   if(oc===0?ei>ej:oc===1?ei===ej:ei<ej)return[ei,ej]}
+  return[cells[0][0],cells[0][1]]}
+function model(f){
+  const T=S.teams,Pl=T.reduce((a,t)=>a+ +t[1],0),G=T.reduce((a,t)=>a+ +t[5],0),avg=G/Math.max(1,Pl),k=8;
+  const prior=(t,i)=>{const L=LAST[t[0]]||PROMOTED;return Math.max(.3,avg+((i===5?L[0]:L[1])-LAST_AVG)*CARRY)};
+  const eff=(t,i)=>{const P=+t[1],g=+t[i],x=S.xg[t[0]];if(!x||!x[2]||!P)return g;return P*(XG_W*x[i===5?0:1]/x[2]+(1-XG_W)*g/P)};
+  const rate=(t,i)=>(eff(t,i)+prior(t,i)*PRIOR_GAMES)/((+t[1])+PRIOR_GAMES)/avg;
+  const H=team(f.home),A=team(f.away);if(!H||!A||H===A)return null;
+  const why=[];
+  let lh=avg*rate(H,5)*rate(A,6)*1.1,la=avg*rate(A,5)*rate(H,6)*.9;
+  const fm=t=>1+clamp(.03*(ppg(t[7])-(3*t[2]+ +t[3])/Math.max(1,t[1])),-.08,.08);
+  const r=Math.sqrt(fm(H)/fm(A));lh*=r;la/=r;
+  if(Math.abs(r-1)>.01)why.push("Form favours "+(r>1?f.home:f.away)+" (last five: "+f.home+" "+H[7]+", "+f.away+" "+A[7]+")");
+  const h=parseH2H(f.h2h);
+  if(h.length){const hp=h.reduce((a,x)=>a+(x[0]==="W"?3:x[0]==="D"?1:0),0)/h.length;const adj=clamp(.05*f.h2hW*(hp-1.35)/1.65,-.1,.1);lh*=1+adj;la*=1-adj;
+    why.push("Head-to-head: "+f.home+" average "+hp.toFixed(2)+" points from the last "+h.length+" meetings")}
+  lh*=1+f.hRest/100;la*=1-f.hRest/200;la*=1+f.aRest/100;lh*=1-f.aRest/200;
+  lh*=1+f.hOther/100;la*=1-f.hOther/200;la*=1+f.aOther/100;lh*=1-f.aOther/200;
+  for(const p of f.abs){if(!p.on)continue;const own=p.team==="h",im=impactOf(f,p);
+    if(own){lh*=1-im.att;la*=1+im.def}else{la*=1-im.att;lh*=1+im.def}
+    if(im.att+im.def>=.005)why.push((own?f.home:f.away)+" without "+p.name+(p.stat==="doubt"?" (doubt)":"")+(im.data?" ("+impactText(im)+")":""))}
+  const R=f.ref||{};let ref=null;
+  if(R.name&&String(R.name).trim()){
+    const cards=num(R.cards,3.8),reds=num(R.reds,.1)*(f.derby?1.5:1),pens=num(R.pens,.28);
+    const d=(pens-.28)*.78/2+(reds-.1)*.3;lh=Math.max(.05,lh+d);la=Math.max(.05,la+d);
+    const rec=(w,dd,l)=>{w=num(w,0);dd=num(dd,0);l=num(l,0);const n=w+dd+l;if(!n)return null;const rp=(3*w+dd)/n;return{n,rp,adj:.05*(rp-1.35)/1.65*n/(n+40)}};
+    const rh=rec(R.hw,R.hd,R.hl),ra=rec(R.aw,R.ad,R.al);
+    const radj=clamp(((rh?rh.adj:0)-(ra?ra.adj:0))/((rh&&ra)?2:1),-.03,.03);lh*=1+radj;la*=1-radj;
+    ref={name:String(R.name).trim(),cards,redChance:1-Math.exp(-reds),pens};
+    const bits=[];if(Math.abs(d)>=.01)bits.push((d>0?"slightly more":"slightly fewer")+" goals expected from his penalty and red-card rates");
+    if(rh)bits.push(f.home+" average "+rh.rp.toFixed(2)+" points a game with him over "+rh.n+" games");
+    if(ra)bits.push(f.away+" average "+ra.rp.toFixed(2)+" over "+ra.n);
+    if(rh||ra)bits.push(Math.abs(radj)<.005?"which barely moves the numbers":"a small nudge towards "+(radj>0?f.home:f.away));
+    why.push("Referee "+ref.name+(bits.length?": "+bits.join("; "):""));
+  }
+  for(const n of (f.notes||[]))why.push(n);
+  const rho=f.derby?-.15:-.08,N=9,M=[];let tot=0;
+  for(let i=0;i<N;i++){M[i]=[];for(let j=0;j<N;j++){let p=pois(lh,i)*pois(la,j);
+    if(i===0&&j===0)p*=1-lh*la*rho;else if(i===0&&j===1)p*=1+lh*rho;else if(i===1&&j===0)p*=1+la*rho;else if(i===1&&j===1)p*=1-rho;
+    p=Math.max(p,0);M[i][j]=p;tot+=p}}
+  let w=0,dr=0,l=0,o25=0,btts=0,best=[0,0,0];
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){const p=M[i][j]/tot;M[i][j]=p;if(i>j)w+=p;else if(i===j)dr+=p;else l+=p;if(i+j>2)o25+=p;if(i&&j)btts+=p;if(p>best[2])best=[i,j,p]}
+  let m3=[w,dr,l].map(x=>x**TEMP);{const z=m3.reduce((a,b)=>a+b);m3=m3.map(x=>x/z)}
+  let fin=m3,mk=null;const od=(f.odds||[]).map(Number);
+  if(od.length===3&&od.every(x=>x>1)){const im=od.map(x=>1/x),s=im.reduce((a,b)=>a+b);mk=im.map(x=>x/s);const b=f.mkt/100;fin=m3.map((x,i)=>x*(1-b)+mk[i]*b)}
+  const pick=wildPick(f,M,N,fin,best);
+  const scorers=side=>{const tn=side==="h"?f.home:f.away,lam=side==="h"?lh:la,x=S.xg[tn]||PD.xg[tn],g=Math.max(1,x?x[2]:10),txpg=x?Math.max(.4,x[0]/g):1.3;
+    return (PD.players[tn]||[]).filter(p=>p[2]>1).map(p=>{const ab=f.abs.find(a=>a.on&&a.team===side&&surname(a.name)===surname(p[1]));
+      let av=p[8]/100;if(ab)av=ab.stat==="doubt"?(ab.chance!=null?ab.chance/100:.5):0;
+      const prior90=[0,0,.04,.12,.35][p[2]],x90=(p[5]+prior90*3)/(p[3]/90+3),expMin=Math.min(85,p[3]/g);
+      const lp=x90*expMin/90*(lam/txpg);return{name:p[0],full:p[1],team:tn,pen:p[7]===1,p:(1-Math.exp(-lp))*av,out:av===0}}).sort((a,b)=>b.p-a.p)};
+  return{lh,la,M,m3,fin,mk,o25,btts,best,pick,why,ref,sh:scorers("h"),sa:scorers("a")};
+}
+const snapOf=(f,m)=>({p:m.fin.map(x=>+x.toFixed(4)),best:m.best[0]+"-"+m.best[1],pick:m.pick[0]+"-"+m.pick[1],lh:+m.lh.toFixed(3),la:+m.la.toFixed(3),scorers:[...m.sh,...m.sa].filter(s=>s.p>0).sort((a,b)=>b.p-a.p).slice(0,6).map(s=>({name:s.name,team:s.team,p:+s.p.toFixed(3)})),home:f.home,away:f.away,ko:f.ko||"",bench:f.bench||null,at:new Date().toISOString()});
+const lockedPred=f=>PRED[f.id]||S.snap[f.id]||null;
+
+const ROUND_GAP=36*3600e3;let RO=0;
+const rounds=()=>{const out=[];let last=-Infinity;for(const f of S.fx.filter(f=>Date.parse(f.ko)).sort((a,b)=>Date.parse(a.ko)-Date.parse(b.ko))){const t=Date.parse(f.ko);if(t-last>ROUND_GAP)out.push([]);out[out.length-1].push(f);last=t}return out};
+const curRound=rs=>{const i=rs.findIndex(r=>r.some(f=>Date.parse(f.ko)>Date.now()-3*3600e3));return i<0?rs.length-1:i};
+const shownRound=()=>{const rs=rounds();if(!rs.length)return null;const c=curRound(rs),i=Math.max(0,Math.min(rs.length-1,c+RO));return{rs,c,i,r:rs[i]}};
+const visible=()=>{let v=S.fx.filter(f=>!S.filter||f.home===S.filter||f.away===S.filter);
+  if(!S.filter){const sr=shownRound();if(sr){const ids=new Set(sr.r.map(f=>f.id));v=v.filter(f=>ids.has(f.id)||!Date.parse(f.ko))}}
+  if(S.sort==="fav")v=v.map(f=>({f,m:model(f)})).sort((a,b)=>(b.m?Math.max(b.m.fin[0],b.m.fin[2]):0)-(a.m?Math.max(a.m.fin[0],a.m.fin[2]):0)).map(x=>x.f);
+  else v=v.slice().sort((a,b)=>(Date.parse(a.ko)||9e15)-(Date.parse(b.ko)||9e15));return v};
+function renderRound(){renderRound0();renderMine()}
+function renderRound0(){
+  $("teamF").innerHTML=`<option value="">All fixtures</option>`+S.teams.map(t=>t[0]).sort().map(n=>`<option${n===S.filter?" selected":""}>${esc(n)}</option>`).join("");
+  $("optSum").textContent=S.filter?"Showing "+S.filter+" only":"Options";$("sortF").value=S.sort||"ko";$("wildF").value=String(wildLevel());
+  const sr=S.filter?null:shownRound();$("rnav").hidden=!sr;
+  if(sr){const dt=(t,o)=>new Date(t).toLocaleDateString("en-GB",Object.assign({timeZone:"Europe/London"},o)),a=sr.r[0].ko,b=sr.r[sr.r.length-1].ko,o={weekday:"short",day:"numeric",month:"short"},span=dt(a,o)===dt(b,o)?dt(a,o):dt(a,o)+" – "+dt(b,o),d=sr.i-sr.c;
+    $("rLabel").textContent=(d===0?"This week":d===1?"Next week":d>1?"In "+d+" weeks":d===-1?"Last week":-d+" weeks ago")+" · "+span;
+    $("rPrev").disabled=sr.i===0;$("rNext").disabled=sr.i===sr.rs.length-1;$("rNext").textContent=d===0?"Next week ›":"Later ›";$("rPrev").textContent=d===0?"‹ Previous week":"‹ Earlier";
+    $("rNext").className=d===0?"go":"";}
+  const v=visible(),pv=S.view==="picks";$("vChance").setAttribute("aria-pressed",!pv);$("vPicks").setAttribute("aria-pressed",pv);
+  const duo=f=>{const r=RES[f.id],fin=r&&r.status==="final",ap=appPick(f),mp=myPick(f.id),ms=mp?mp.hg+"-"+mp.ag:"",pt=k=>fin&&k?ptsFor(k,r.hg,r.ag):null,sup=x=>x==null?"":`<sup>+${x}</sup>`,lk=locked(f);
+    return`<span class="duo"><span class="chip me${ms?"":" empty"}"><i>You</i><b>${ms?esc(ms.replace("-","–"))+sup(pt(ms)):(lk?"–":"+")}</b></span><span class="chip app"><i>App</i><b>${ap?esc(ap.replace("-","–"))+sup(pt(ap)):"–"}</b></span></span>`};
+  $("round").innerHTML=v.length?v.map(f=>{const m=model(f);if(!m)return"";const lp=started(f)&&lockedPred(f);const [w,d,l]=lp?lp.p:m.fin,r=RES[f.id];
+    const sc=r?`<span class="${r.status==="final"?"ft":"lv"}">${esc(r.hg)}–${esc(r.ag)}</span><small>${r.status==="final"?"FT":"Live"}</small>`:pv?`<small style="font-size:13px">${f.ko?esc(new Date(f.ko).toLocaleTimeString("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"})):""}</small>`:`${m.pick[0]}–${m.pick[1]}<small>${wildLevel()?"pick":"likely"}</small>`;
+    return`<button class="fxrow" data-id="${esc(f.id)}" aria-current="${f.id===S.cur}"><span class="t">${esc(f.home)}<small>${esc(f.ko?new Date(f.ko).toLocaleString("en-GB",{timeZone:"Europe/London",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).replace(",",""):(f.when||"").split("·")[0])}</small></span>${pv?duo(f):`<span class="mini"><div class="W" style="flex-basis:${w*100}%">${w>.18?pct(w):""}</div><div class="D" style="flex-basis:${d*100}%">${d>.18?pct(d):""}</div><div class="L" style="flex-basis:${l*100}%">${l>.18?pct(l):""}</div></span>`}<span class="t a">${esc(f.away)}<small>${pv?`${pct(w)} · ${pct(d)} · ${pct(l)}`:"&nbsp;"}</small></span><span class="sc">${sc}</span></button>`}).join(""):`<p class="note" style="padding:10px 14px">No fixtures loaded for this club yet. Use "Add a new fixture" below.</p>`;
+}
+function renderRanks(){
+  const seen=new Set(),rows=[],sc=[];
+  for(const f of visible().slice().sort((a,b)=>(Date.parse(a.ko)||9e15)-(Date.parse(b.ko)||9e15))){if(RES[f.id]||started(f))continue;const m=model(f);if(!m)continue;
+    if(!seen.has(f.home)){seen.add(f.home);rows.push({t:f.home,o:"v "+f.away,p:m.fin[0]});sc.push(...m.sh.map(s=>Object.assign({o:f.away},s)))}
+    if(!seen.has(f.away)){seen.add(f.away);rows.push({t:f.away,o:"at "+f.home,p:m.fin[2]});sc.push(...m.sa.map(s=>Object.assign({o:f.home},s)))}}
+  rows.sort((a,b)=>b.p-a.p);
+  $("rankTeams").innerHTML=rows.length?rows.map((r,i)=>`<div class="rank"><i>${i+1}</i><div>${esc(r.t)} <span class="note">${esc(r.o)}</span><div class="rb" style="width:${r.p*100}%"></div></div><b>${pct(r.p)}</b></div>`).join(""):`<p class="note">No upcoming fixtures in view.</p>`;
+  const seenS=new Set(),top=sc.filter(s=>s.p>0).sort((a,b)=>b.p-a.p).filter(s=>!seenS.has(s.name)&&seenS.add(s.name)).slice(0,12);
+  $("rankScorers").innerHTML=top.length?top.map((s,i)=>`<div class="rank"><i>${i+1}</i><div>${esc(s.name)} <span class="note">${esc(s.team)} v ${esc(s.o)}</span><div class="rb" style="width:${s.p*100}%;background:var(--accent)"></div></div><b>${pct(s.p)}</b></div>`).join(""):`<p class="note">No upcoming fixtures in view.</p>`;
+}
+const RF={rName:"name",rCards:"cards",rReds:"reds",rPens:"pens",rHW:"hw",rHD:"hd",rHL:"hl",rAW:"aw",rAD:"ad",rAL:"al"};
+const toLocal=iso=>{if(!iso)return"";const d=new Date(iso);if(isNaN(d))return"";const z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+"T"+z(d.getHours())+":"+z(d.getMinutes())};
+function renderInputs(){
+  const f=cur();if(!f)return;const opts=sel=>S.teams.map(t=>`<option${t[0]===sel?" selected":""}>${esc(t[0])}</option>`).join("");
+  $("hTeam").innerHTML=opts(f.home);$("aTeam").innerHTML=opts(f.away);
+  $("when").value=f.when||"";$("ko").value=toLocal(f.ko);$("derby").checked=!!f.derby;$("h2h").value=f.h2h||"";$("h2hW").value=f.h2hW;
+  ["oW","oD","oL"].forEach((id,i)=>$(id).value=(f.odds||[])[i]||"");
+  $("mkt").value=f.mkt;["hRest","aRest","hOther","aOther"].forEach(id=>$(id).value=f[id]);
+  if(!f.ref)f.ref=BLANKREF();
+  for(const id in RF)$(id).value=f.ref[RF[id]]??"";
+  $("rNote").textContent=f.ref.note||"";
+  document.querySelectorAll(".hN").forEach(e=>e.textContent=f.home);document.querySelectorAll(".aN").forEach(e=>e.textContent=f.away);
+  $("rHl").textContent=f.home+"'s record with him (W D L)";$("rAl").textContent=f.away+"'s record with him (W D L)";
+  $("pTeam").innerHTML=`<option value="h">${esc(f.home)}</option><option value="a">${esc(f.away)}</option>`;
+  renderAbs();
+}
+function renderAbs(){
+  const f=cur(),lab={key:"Key player",reg:"Regular",squad:"Squad"};
+  $("absList").innerHTML=f.abs.length?f.abs.map((p,i)=>`<div class="abs"><input type="checkbox" data-i="${i}" ${p.on?"checked":""} aria-label="Count ${esc(p.name)}"><div>${esc(p.name)} <span class="note">${esc(p.team==="h"?f.home:f.away)}</span><small>${p.stat==="doubt"?(p.chance!=null?p.chance+"% chance of playing":"Doubt"):"Out"} · ${(()=>{const im=impactOf(f,p);return im.data?esc(impactText(im)):lab[p.role]+", "+(p.side==="both"?"attack and defence":p.side==="att"?"attack":"defence")})()}${p.note?" · "+esc(p.note):""}</small></div><button class="x" data-del="${i}" aria-label="Remove ${esc(p.name)}">×</button></div>`).join(""):`<p class="note">No absences listed yet. Add any from the latest team news.</p>`;
+}
+const scList=(arr,res)=>{const got=res&&Array.isArray(res.scorers)?res.scorers.map(n=>slug(n).split("-").pop()):[];
+  return arr.length?arr.slice(0,5).map(s=>{const hit=got.includes(slug(s.name).split("-").pop());return`<div class="scorer"><span${hit?' class="hit"':""}>${esc(s.name)}${s.pen?' <small>(pens)</small>':""}${hit?" ✓ scored":""}${s.out?' <small>(out)</small>':""}</span><b>${pct(s.p)}</b></div>`}).join(""):`<p class="note">No scorer data for this club yet.</p>`};
+function renderOut(){
+  const f=cur(),m=model(f);
+  const sign=v=>(v>0?"+":"")+v+"%";
+  ["hRest","aRest","hOther","aOther"].forEach(id=>$(id+"v").textContent=sign(+f[id]));
+  $("h2hWv").textContent="×"+f.h2hW;
+  $("homeName").textContent=f.home;$("awayName").textContent=f.away;
+  $("fxLine").textContent="Premier League · "+(f.when||"Date to be confirmed");
+  $("lgH").textContent=f.home+" win";$("lgA").textContent=f.away+" win";
+  if(!m){$("verdict").textContent="Pick two different teams.";return}
+  const r=RES[f.id],lp=started(f)?lockedPred(f):null;
+  const rl=$("resultLine");
+  if(r){rl.hidden=false;rl.textContent=(r.status==="final"?"Full time: ":"Live: ")+f.home+" "+r.hg+"–"+r.ag+" "+f.away+(Array.isArray(r.scorers)&&r.scorers.length?" · Scorers: "+r.scorers.join(", "):"")}
+  else if(lp){rl.hidden=false;rl.textContent="Kicked off. Showing the prediction locked at kick-off."}else rl.hidden=true;
+  $("mktv").textContent=m.mk?f.mkt+"%":"no odds entered";
+  const [w,d,l]=lp?lp.p:m.fin,bars=$("bar").children;
+  [w,d,l].forEach((p,i)=>{bars[i].style.flexBasis=(p*100)+"%";bars[i].textContent=p>.09?pct(p):""});
+  $("sScore").textContent=lp?(lp.pick||lp.best).replace("-","–"):m.pick[0]+"–"+m.pick[1];
+  {const pk=lp?(lp.pick||lp.best):m.pick.join("-"),bs=lp?lp.best:m.best.slice(0,2).join("-");$("sScoreL").textContent=pk===bs?(lp&&lp.pick||wildLevel()?"Predicted score":"Most likely score"):"Predicted score (single most likely: "+bs.replace("-","–")+")"}
+  $("sXg").textContent=(lp?lp.lh:m.lh).toFixed(2)+"–"+(lp?lp.la:m.la).toFixed(2);
+  $("sOver").textContent=pct(m.o25)+" / "+pct(m.btts);
+  const top=Math.max(w,d,l),call=top===w?f.home+" win":top===d?"a draw":f.away+" win";
+  $("verdict").innerHTML="<b>Lean: "+esc(call)+"</b> ("+pct(top)+"). "+(top<.45?"Close to a coin toss, so don't read too much into the lean.":"A reasonably clear edge, but still far from certain.");
+  const rf=m.ref;
+  $("refLine").textContent=rf?`Referee ${rf.name}: about ${rf.cards.toFixed(1)} cards expected, ${pct(rf.redChance)} chance of a red card${f.derby?" (raised for a derby)":""}, ${pct(1-Math.exp(-rf.pens))} chance of a penalty.`:"Referee not confirmed, so no referee adjustment is applied.";
+  $("why").innerHTML=m.why.map(x=>`<li>${esc(x)}</li>`).join("");
+  $("gridTitle").textContent=`Scoreline chances (${f.home} goals down, ${f.away} across)`;
+  $("mixNote").textContent=(f.bench?`Sportradar's probabilities for comparison: ${pct(f.bench[0])} / ${pct(f.bench[1])} / ${pct(f.bench[2])}. `:"")+(m.mk?`Model alone: ${pct(m.m3[0])} / ${pct(m.m3[1])} / ${pct(m.m3[2])}. Bookmakers (margin removed): ${pct(m.mk[0])} / ${pct(m.mk[1])} / ${pct(m.mk[2])}. The grid shows the model alone.`:"The grid shows the model alone. Add odds to blend in the market view.");
+  const mx=Math.max(...m.M.slice(0,6).flatMap(r=>r.slice(0,6)));
+  let g=`<div class="h"></div>`+[0,1,2,3,4,5].map(c=>`<div class="h">${c}</div>`).join("");
+  for(let a=0;a<6;a++){g+=`<div class="h">${a}</div>`;for(let b=0;b<6;b++){const p=m.M[a][b],al=Math.round(p/mx*85),col=a>b?"var(--win)":a===b?"var(--draw)":"var(--loss)",act=r&&+r.hg===a&&+r.ag===b;
+    g+=`<div style="background:color-mix(in srgb,${col} ${al}%,transparent);color:${al>45?"#fff":"inherit"}${act?";outline:3px solid var(--accent)":""}">${(p*100).toFixed(1)}</div>`}}
+  $("grid").innerHTML=g;
+  $("scH").innerHTML=`<h3 style="margin:0 0 4px;font-size:17px">${esc(f.home)}</h3>`+scList(m.sh,r);
+  $("scA").innerHTML=`<h3 style="margin:0 0 4px;font-size:17px">${esc(f.away)}</h3>`+scList(m.sa,r);
+  $("h2hPills").innerHTML=parseH2H(f.h2h).map(x=>`<span class="pill ${x[0]}">${x[0]} ${x[1]}-${x[2]}</span>`).join("");
+}
+function renderRecord(){
+  const done=S.fx.filter(f=>RES[f.id]&&RES[f.id].status==="final").map(f=>({f,r:RES[f.id],p:lockedPred(f)})).filter(x=>x.p).sort((a,b)=>(Date.parse(b.f.ko)||0)-(Date.parse(a.f.ko)||0));
+  const extra=Object.keys(RES).filter(id=>RES[id].status==="final"&&PRED[id]&&!S.fx.find(f=>f.id===id)).map(id=>({f:{id,home:PRED[id].home,away:PRED[id].away,ko:PRED[id].ko,when:""},r:RES[id],p:PRED[id]}));
+  const all=done.concat(extra);
+  if(!all.length){$("kpis").innerHTML="";$("record").innerHTML='<p class="note">No finished games yet. Tap Refresh scores after a matchday to bring them in.</p>';return}
+  let hits=0,exact=0,brier=0,shots=0,shotHits=0,bn=0,bModel=0,bBench=0,bHome=0;
+  const rows=all.map(({f,r,p})=>{const hg=+r.hg,ag=+r.ag,o=hg>ag?0:hg===ag?1:2,pick=p.p.indexOf(Math.max(...p.p)),ok=pick===o,ex=(p.pick||p.best)===hg+"-"+ag;if(ok)hits++;if(ex)exact++;
+    const bs=q=>q.reduce((a,x,i)=>a+(x-(i===o?1:0))**2,0);brier+=bs(p.p);
+    if(Array.isArray(p.bench)&&p.bench.length===3){bn++;bModel+=bs(p.p);bBench+=bs(p.bench.map(Number))}bHome+=bs([.43,.25,.32]);
+    const got=Array.isArray(r.scorers)?r.scorers.map(n=>slug(n).split("-").pop()):null;let sh="";
+    if(got&&p.scorers&&p.scorers.length){const t3=p.scorers.slice(0,3);const h=t3.filter(s=>got.includes(slug(s.name).split("-").pop()));shots+=t3.length;shotHits+=h.length;sh=h.length+" of "+t3.length}
+    const lab=["H","D","A"][pick];
+    return`<tr><td>${esc(f.home)} v ${esc(f.away)}</td><td>${lab} ${pct(p.p[pick])}</td><td>${esc(p.pick||p.best)}</td><td><b>${hg}-${ag}</b></td><td>${ok?"✓":"✗"}</td><td>${ex?"✓":""}</td><td>${sh}</td></tr>`}).join("");
+  $("kpis").innerHTML=`<div><b>${hits}/${all.length}</b><span>Results called right (${pct(hits/all.length)})</span></div><div><b>${exact}</b><span>Exact scores</span></div><div><b>${(brier/all.length).toFixed(3)}</b><span>Brier score (lower is better)</span></div><div><b>${shots?shotHits+"/"+shots:"–"}</b><span>Top-3 scorer picks who scored</span></div>`+`<div><b>${bn?(bModel/bn).toFixed(3)+" v "+(bBench/bn).toFixed(3):"–"}</b><span>Brier: model v Sportradar${bn?" ("+bn+" games)":""}</span></div><div><b>${(bHome/all.length).toFixed(3)}</b><span>Brier for "always the usual odds" (home 43%, draw 25%, away 32%)</span></div>`;
+  $("record").innerHTML=`<div class="scroll"><table><thead><tr><th>Fixture</th><th>Lean</th><th>Predicted</th><th>Actual</th><th>Result</th><th>Exact</th><th>Scorers</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function renderPlayers(){const sel=$("sTeam"),tn=sel.value||S.players||"Everton";
+  sel.innerHTML=Object.keys(PD.players).sort().map(n=>`<option${n===tn?" selected":""}>${esc(n)}</option>`).join("");
+  const L=(PD.players[tn]||[]).slice().sort((a,b)=>b[5]-a[5]);
+  $("sTbl").innerHTML=`<thead><tr><th>Player</th><th>Mins</th><th>Goals</th><th>xG</th><th>xA</th><th>Pens</th><th>Status</th></tr></thead><tbody>`+L.map(p=>`<tr><td>${esc(p[0])}</td><td>${p[3]}</td><td>${p[10]}</td><td>${p[5].toFixed(2)}</td><td>${p[6].toFixed(2)}</td><td>${p[7]?esc(p[7]):""}</td><td>${p[8]===100?"Fit":p[8]===0?"Out":p[8]+"%"}</td></tr>`).join("")+`</tbody>`;
+  $("plNote").textContent="From the Fantasy Premier League data, up to "+DATA_ASOF+". xG is expected goals, xA expected assists. Pens shows penalty order (1 = first choice). Status is as of "+NEWS_ASOF+".";}
+function renderTable(){
+  const Hd=["Team","P","W","D","L","GF","GA","Form"];
+  const sorted=S.teams.map((t,r)=>({t,r})).sort((a,b)=>(3*b.t[2]+ +b.t[3])-(3*a.t[2]+ +a.t[3])||((b.t[5]-b.t[6])-(a.t[5]-a.t[6]))||(b.t[5]-a.t[5]));
+  $("tbl").innerHTML=`<thead><tr>${Hd.map(h=>`<th>${h}</th>`).join("")}<th>Pts</th></tr></thead><tbody>`+sorted.map(({t,r})=>`<tr><td>${esc(t[0])}</td>${[1,2,3,4,5,6,7].map(c=>`<td><input ${c===7?'class="f"':'inputmode="numeric"'} data-r="${r}" data-c="${c}" value="${esc(t[c])}" aria-label="${esc(t[0])} ${Hd[c]}"></td>`).join("")}<td>${3*t[2]+ +t[3]}</td></tr>`).join("")+"</tbody>";
+  renderPlayers();
+}
+const all=()=>{renderRound();renderRanks();renderInputs();renderOut();renderRecord();save();queueLock()};
+const upd=()=>{renderRound();renderRanks();renderOut();renderRecord();save();queueLock()};
+
+// Freeze predictions before kick-off: kept locally always, and in the shared store when available.
+let lockT=null,writing=false;
+function queueLock(){clearTimeout(lockT);lockT=setTimeout(lockAll,2500)}
+async function lockAll(){
+  const now=Date.now(),todo=[];
+  for(const f of S.fx){if(!f.ko||Date.parse(f.ko)<=now||Date.parse(f.ko)-now>8*864e5||RES[f.id])continue;const m=model(f);if(!m)continue;const s=snapOf(f,m);
+    S.snap[f.id]=s;const old=PRED[f.id];if(db&&canWrite&&IS_OWNER&&(!old||old.best!==s.best||old.pick!==s.pick||old.p.some((x,i)=>Math.abs(x-s.p[i])>.004)||old.home!==s.home||old.away!==s.away))todo.push([f.id,s])}
+  save();if(!db||!canWrite||!IS_OWNER||writing||!todo.length)return;writing=true;
+  for(const [id,s] of todo){try{await db.doc("preds/"+id).set(s)}catch(e){if(e&&e.code==="invalid_argument"){canWrite=false;break}}}
+  writing=false;
+}
+function setStatus(){
+  const n=Object.values(RES).filter(r=>r.status==="final").length;
+  $("liveStatus").textContent=!db?"Live results are unavailable in this view. Predictions still lock in this browser.":meta&&meta.updated?`Scores last updated ${new Date(meta.updated).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})} · ${n} result${n===1?"":"s"} in`:"Connected. Waiting for the first score update.";
+}
+function applyFixtures(snap){let added=false;for(const d of snap.docs){const x=d.data();const ex=x&&S.fx.find(f=>f.id===d.id);if(ex){if(x.ko&&x.ko!==ex.ko){ex.ko=String(x.ko);ex.when=String(x.when||ex.when);added=true}continue}if(!x)continue;if(!team(x.home)||!team(x.away))continue;
+  const nf=Object.assign(FX(String(x.home),String(x.away),String(x.ko||""),String(x.when||"")),{id:d.id});if(Array.isArray(x.bench)&&x.bench.length===3)nf.bench=x.bench.map(Number);addFplAbs(nf);S.fx.push(nf);added=true}if(added)all()}
+function applyTable(d){const x=d.exists?d.data():null;if(!x||!Array.isArray(x.teams)||!x.updated)return;if(Date.parse(x.updated)<=Date.parse(S.tableAt||0))return;
+  const ok=x.teams.filter(t=>Array.isArray(t)&&t.length>=8&&typeof t[0]==="string").map(t=>[t[0],+t[1]||0,+t[2]||0,+t[3]||0,+t[4]||0,+t[5]||0,+t[6]||0,String(t[7]||"").replace(/[^WDL]/g,"").slice(0,5)]);
+  if(ok.length<18)return;S.teams=ok;if(x.xg&&typeof x.xg==="object"){const xg={};for(const k in x.xg)if(Array.isArray(x.xg[k])&&x.xg[k].length===3)xg[k]=x.xg[k].map(Number);if(Object.keys(xg).length>=18)S.xg=xg}
+  S.tableAt=x.updated;$("tableNote").textContent="Premier League table, updated "+new Date(x.updated).toLocaleDateString("en-GB",{day:"numeric",month:"long"})+". Form is the last five league games, newest first. You can edit any cell.";renderTable();all()}
+const myMap=()=>(ME&&ALL[ME])||{};
+const myPick=id=>myMap()[id]||(IS_OWNER&&MINE&&MINE[id])||(!db?(S.mine||{})[id]:null)||null;
+const locked=f=>!!RES[f.id]||!!(f.ko&&Date.parse(f.ko)<=Date.now());
+const appPick=f=>{const lp=PRED[f.id],sn=S.snap&&S.snap[f.id];if(lp&&(lp.pick||lp.best))return lp.pick||lp.best;if(sn&&(sn.pick||sn.best))return sn.pick||sn.best;const m=model(f);return m?m.pick.join("-"):""};
+const outc=(h,a)=>h>a?0:h===a?1:2;
+const ptsFor=(pk,hg,ag)=>{if(!pk)return null;const [h,a]=String(pk).split("-").map(Number);if(!isFinite(h)||!isFinite(a))return null;return h===hg&&a===ag?3:outc(h,a)===outc(hg,ag)?1:0};
+let pendingMine=false;
+function renderMine(){
+  const box=$("myPicks");if(!box)return;
+  if(box.contains(document.activeElement)){pendingMine=true}else{
+  const v=visible().slice().sort((a,b)=>(Date.parse(a.ko)||0)-(Date.parse(b.ko)||0));
+  box.innerHTML=v.length?v.map(f=>{const mp=myPick(f.id),lock=locked(f),r=RES[f.id],ap=appPick(f),val=k=>mp&&mp[k]!=null?mp[k]:"";
+    let right;
+    if(r&&r.status==="final"){const yp=mp?ptsFor(mp.hg+"-"+mp.ag,r.hg,r.ag):null,aq=ptsFor(ap,r.hg,r.ag);right=`<div class="app">FT ${esc(r.hg)}–${esc(r.ag)}<b><span class="you">${yp==null?"–":yp}</span> v <span class="them">${aq==null?"–":aq}</span></b>you v app</div>`}
+    else right=`<div class="app">${lock?(r?"Live "+esc(r.hg)+"–"+esc(r.ag):"Kicked off"):"App says"}<b>${ap?esc(ap.replace("-","–")):"–"}</b>${lock?"":"app's pick"}</div>`;
+    const when=f.ko?new Date(f.ko).toLocaleString("en-GB",{timeZone:"Europe/London",weekday:"short",hour:"2-digit",minute:"2-digit"}):"";
+    return`<div class="mp" data-id="${esc(f.id)}"><div class="t">${esc(f.home)}<small>${esc(when)}${lock?" · locked":""}</small></div><div class="in"><input type="number" inputmode="numeric" min="0" max="15" data-k="hg" value="${esc(val("hg"))}" ${lock||(db&&!ME)?"disabled":""} aria-label="Your ${esc(f.home)} goals"><span>–</span><input type="number" inputmode="numeric" min="0" max="15" data-k="ag" value="${esc(val("ag"))}" ${lock||(db&&!ME)?"disabled":""} aria-label="Your ${esc(f.away)} goals"></div><div class="t a">${esc(f.away)}</div>${right}</div>`}).join(""):`<p class="note">No games in this week's view.</p>`;
+  }
+  {const todo=visible().filter(f=>!locked(f)&&!myPick(f.id)).length,bd=$("pickBadge");bd.hidden=!todo;bd.textContent=todo;bd.title=todo+" games still to predict"}
+  // your own head to head with the app
+  let yP=0,aP=0,yE=0,aE=0,yR=0,aR=0,n=0,yW=0,aW=0;const rows=[];
+  for(const f of S.fx.slice().sort((a,b)=>(Date.parse(b.ko)||0)-(Date.parse(a.ko)||0))){const r=RES[f.id],mp=myPick(f.id);if(!r||r.status!=="final"||!mp||!validAt(mp,f))continue;
+    const ap=appPick(f),y=ptsFor(mp.hg+"-"+mp.ag,r.hg,r.ag),a=ptsFor(ap,r.hg,r.ag)||0;n++;yP+=y;aP+=a;if(y===3)yE++;if(a===3)aE++;if(y>=1)yR++;if(a>=1)aR++;if(y>a)yW++;else if(a>y)aW++;
+    rows.push(`<tr><td>${esc(f.home)} v ${esc(f.away)}</td><td>${esc(mp.hg)}-${esc(mp.ag)}</td><td>${esc(ap||"–")}</td><td><b>${esc(r.hg)}-${esc(r.ag)}</b></td><td class="you">${y}</td><td class="them">${a}</td></tr>`)}
+  const lead=yP>aP?"You're ahead":aP>yP?"The app's ahead":n?"All square":"No games scored yet";
+  $("vsKpis").innerHTML=`<div class="side you">You<b>${yP}</b></div><div class="mid">${lead}<br>${n} game${n===1?"":"s"} played</div><div class="side them">App<b>${aP}</b></div><div class="sub"><span>Exact scores <b>${yE} v ${aE}</b></span><span>Right results <b>${yR} v ${aR}</b></span><span>Games won <b>${yW} v ${aW}</b></span></div>`;
+  $("vsHist").innerHTML=rows.length?`<div class="scroll"><table><thead><tr><th>Fixture</th><th>You</th><th>App</th><th>Result</th><th>You</th><th>App</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`:`<p class="note">Once a game you predicted finishes, it shows up here.</p>`;
+  $("myNote").textContent=!db?"Your picks are saved in this browser only, as the shared store isn't reachable right now.":!ME?"Sign in to make your own predictions.":"Your picks save as you type and follow you to any device.";
+  renderBoard();
+}
+// picks saved after kick-off never count
+const validAt=(mp,f)=>!mp.at||!f.ko||Date.parse(mp.at)<Date.parse(f.ko);
+let boardSeq=0;
+async function renderBoard(){
+  const seq=++boardSeq,people={},app={pts:0,ex:0,res:0,n:0},any=new Set();
+  const all=Object.assign({},ALL);if(IS_OWNER&&ME&&MINE){all[ME]=Object.assign({},MINE,all[ME]||{})}
+  for(const [uid,map] of Object.entries(all)){const st={uid,pts:0,ex:0,res:0,n:0,w:0,d:0,l:0};
+    for(const [fid,mp] of Object.entries(map||{})){const r=RES[fid],f=S.fx.find(x=>x.id===fid);if(!r||r.status!=="final"||!f||!mp||mp.hg==null||!validAt(mp,f))continue;
+      const y=ptsFor(mp.hg+"-"+mp.ag,r.hg,r.ag),a=ptsFor(appPick(f),r.hg,r.ag)||0;if(y==null)continue;st.n++;st.pts+=y;if(y===3)st.ex++;if(y>=1)st.res++;if(y>a)st.w++;else if(y<a)st.l++;else st.d++;any.add(fid)}
+    if(st.n||uid===ME)people[uid]=st}
+  for(const fid of any){const r=RES[fid],f=S.fx.find(x=>x.id===fid),a=ptsFor(appPick(f),r.hg,r.ag)||0;app.n++;app.pts+=a;if(a===3)app.ex++;if(a>=1)app.res++}
+  const list=Object.values(people).concat([Object.assign({uid:"__app"},app)]).sort((x,y)=>y.pts-x.pts||y.ex-x.ex||(x.uid==="__app")-(y.uid==="__app"));
+  const ids=list.map(x=>x.uid).filter(u=>u!=="__app");let ps={};
+  if(USER&&ids.length){try{ps=await USER.profiles(ids)}catch(e){ps={}}}if(seq!==boardSeq)return;
+  const tb=$("lb");tb.innerHTML=`<thead><tr><th>#</th><th>Player</th><th>Played</th><th>Exact</th><th>Results</th><th>Pts</th><th>v App</th></tr></thead><tbody></tbody>`;const body=tb.querySelector("tbody");
+  list.forEach((x,i)=>{const tr=document.createElement("tr");if(x.uid===ME)tr.className="me";
+    const td=(t,c)=>{const e=document.createElement("td");if(c)e.className=c;e.textContent=t;tr.appendChild(e);return e};
+    td(String(i+1));const nm=td("","nm");
+    if(x.uid==="__app"){const b=document.createElement("span");b.className="bot";b.textContent="AI";nm.appendChild(b);const t=document.createElement("span");t.textContent="The app";nm.appendChild(t)}
+    else{const p=ps[x.uid]||{};if(p.avatarUrl){const im=document.createElement("img");im.src=p.avatarUrl;im.alt="";nm.appendChild(im)}const t=document.createElement("span");t.textContent=(x.uid===ME?(p.name||"You")+" (you)":(p.name||"Family member"));nm.appendChild(t)}
+    td(String(x.n));td(String(x.ex));td(String(x.res));td(String(x.pts),"pt");td(x.uid==="__app"?"":`${x.w}-${x.d}-${x.l}`);body.appendChild(tr)});
+  if(list.length===1&&!app.n){const tr=document.createElement("tr");const e=document.createElement("td");e.colSpan=7;e.className="note";e.style.whiteSpace="normal";e.textContent="Nobody's predictions have been scored yet. The table fills in as results come in.";tr.appendChild(e);body.appendChild(tr)}
+
+}
+$("myPicks").addEventListener("focusout",()=>setTimeout(()=>{if(pendingMine&&!$("myPicks").contains(document.activeElement)){pendingMine=false;renderMine()}},0));
+$("myPicks").addEventListener("change",e=>{const inp=e.target.closest("input");if(!inp)return;const row=inp.closest(".mp"),id=row.dataset.id,f=S.fx.find(x=>x.id===id);if(!f||locked(f)){renderMine();return}
+  const g=k=>{const x=row.querySelector(`input[data-k="${k}"]`).value.trim();return x===""?null:Math.max(0,Math.min(15,Math.round(+x)))};const hg=g("hg"),ag=g("ag");
+  if((hg==null)!==(ag==null)||(hg!=null&&(!isFinite(hg)||!isFinite(ag))))return;
+  if(!db||!ME){S.mine=S.mine||{};if(hg==null)delete S.mine[id];else S.mine[id]={hg,ag,at:new Date().toISOString()};save();return}
+  const map=Object.assign({},myMap());if(hg==null)delete map[id];else map[id]={hg,ag,at:new Date().toISOString()};
+  ALL[ME]=map;db.doc("picks/"+ME).set({p:map}).catch(()=>{$("myNote").textContent="That pick didn't save. Check you're signed in, then try again."})});
+// move the owner's earlier picks into the shared picks store, once
+let migrated=false;
+function migrate(){if(migrated||!IS_OWNER||!ME||!ALL_OK||!MINE||!db)return;const cur=ALL[ME]||{},add=Object.entries(MINE).filter(([k])=>!cur[k]);migrated=true;if(!add.length)return;
+  const map=Object.assign({},Object.fromEntries(add),cur);ALL[ME]=map;db.doc("picks/"+ME).set({p:map}).catch(()=>{migrated=false})}
+window.addEventListener("names-changed",()=>renderBoard());
+async function connect(){
+  if(!window.claude||typeof window.claude.use!=="function"){setStatus();return}
+  try{db=await window.claude.use("db")}catch(e){db=null}
+  if(!db){setStatus();return}
+  try{const u=await window.claude.use("user");USER=u;if(u){const c=await u.can("data.write");canWrite=c!==false;IS_OWNER=await u.isOwner();ME=await u.id()}else canWrite=true}catch(e){canWrite=true}
+  db.collection("picks").onSnapshot(s=>{ALL={};for(const d of s.docs){const x=d.data();if(x&&x.p&&typeof x.p==="object"){const m={};for(const [k,v] of Object.entries(x.p))if(v&&v.hg!=null&&v.ag!=null)m[k]={hg:+v.hg,ag:+v.ag,at:String(v.at||"")};ALL[d.id]=m}}ALL_OK=true;migrate();renderMine()},()=>{});
+  let timer=setTimeout(()=>{$("liveStatus").textContent="Live results can't be reached yet. Showing what's saved."},10000);
+  const done=()=>{clearTimeout(timer)};
+  db.collection("results").onSnapshot(s=>{done();RES={};for(const d of s.docs){const x=d.data();if(x&&x.hg!=null&&x.ag!=null)RES[d.id]={hg:+x.hg,ag:+x.ag,status:x.status==="live"?"live":"final",scorers:Array.isArray(x.scorers)?x.scorers.map(String):null}}setStatus();upd()},()=>{done();setStatus()});
+  db.collection("preds").onSnapshot(s=>{PRED={};for(const d of s.docs){const x=d.data();if(x&&Array.isArray(x.p)&&x.p.length===3)PRED[d.id]={p:x.p.map(Number),best:String(x.best||""),pick:String(x.pick||""),lh:+x.lh||0,la:+x.la||0,scorers:Array.isArray(x.scorers)?x.scorers.map(o=>({name:String(o.name),team:String(o.team),p:+o.p||0})):[],home:String(x.home||""),away:String(x.away||""),ko:String(x.ko||""),bench:Array.isArray(x.bench)&&x.bench.length===3?x.bench.map(Number):null}}renderRecord();renderRound()},()=>{});
+  db.collection("mine").onSnapshot(s=>{MINE={};for(const d of s.docs){const x=d.data();if(x&&x.hg!=null&&x.ag!=null)MINE[d.id]={hg:+x.hg,ag:+x.ag,at:String(x.at||"")}}migrate();renderMine()},()=>{});
+  db.collection("fixtures").onSnapshot(applyFixtures,()=>{});
+  db.doc("table/current").onSnapshot(applyTable,()=>{});
+  db.doc("meta/status").onSnapshot(d=>{meta=d.exists?d.data():null;setStatus()},()=>{});
+}
+$("refresh").addEventListener("click",async()=>{if(!db){setStatus();return}$("liveStatus").textContent="Checking for new scores…";
+  try{const [r,m]=await Promise.all([db.collection("results").get(),db.doc("meta/status").get()]);RES={};for(const d of r.docs){const x=d.data();if(x&&x.hg!=null)RES[d.id]={hg:+x.hg,ag:+x.ag,status:x.status==="live"?"live":"final",scorers:Array.isArray(x.scorers)?x.scorers.map(String):null}}meta=m.exists?m.data():null;setStatus();upd()}catch(e){$("liveStatus").textContent="Couldn't reach the results store just now. Try again in a minute."}});
+
+$("round").addEventListener("click",e=>{const b=e.target.closest(".fxrow");
+  if(b&&S.view==="picks"){const f=S.fx.find(x=>x.id===b.dataset.id),inp=f&&!locked(f)&&$("myPicks").querySelector(`.mp[data-id="${CSS.escape(f.id)}"] input`);if(inp){setTab("picks",false);inp.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"center"});inp.focus({preventScroll:true});S.cur=f.id;return}}
+  if(b){S.cur=b.dataset.id;all();$("homeName").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"center"})}});
+$("teamF").addEventListener("change",e=>{S.filter=e.target.value;const v=visible();if(v.length&&!v.includes(cur()))S.cur=v[0].id;all()});
+const goRound=n=>{RO+=n;const sr=shownRound();if(sr)RO=sr.i-sr.c;const v=visible();if(v.length&&!v.includes(cur()))S.cur=(v.find(f=>!RES[f.id])||v[0]).id;all()};
+$("rPrev").addEventListener("click",()=>goRound(-1));
+const TABS=["matches","picks","record","data"];
+function setTab(t,scroll){if(!TABS.includes(t))t="matches";S.tab=t;save();document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==t);document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));if(scroll!==false)window.scrollTo({top:0})}
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-tab]");if(b)setTab(b.dataset.tab)});
+setTab(S.tab||"matches",false);
+$("vChance").addEventListener("click",()=>{S.view="chances";save();renderRound()});$("vPicks").addEventListener("click",()=>{S.view="picks";save();renderRound()});$("rNext").addEventListener("click",()=>goRound(1));
+$("sortF").addEventListener("change",e=>{S.sort=e.target.value;renderRound();save()});
+$("wildF").addEventListener("change",e=>{S.wild=+e.target.value;save();all()});
+const reId=f=>{if(!f.ko)return;const nid=fxId(f.ko,f.home,f.away);if(nid!==f.id&&!S.fx.find(x=>x.id===nid)){if(S.cur===f.id)S.cur=nid;f.id=nid}};
+$("hTeam").addEventListener("change",e=>{const f=cur();f.home=e.target.value;f.abs=f.abs.filter(p=>!p.auto);addFplAbs(f);f.bench=null;reId(f);renderInputs();upd()});
+$("aTeam").addEventListener("change",e=>{const f=cur();f.away=e.target.value;f.abs=f.abs.filter(p=>!p.auto);addFplAbs(f);f.bench=null;reId(f);renderInputs();upd()});
+$("when").addEventListener("input",e=>{cur().when=e.target.value;upd()});
+$("ko").addEventListener("change",e=>{const f=cur(),d=new Date(e.target.value);f.ko=isNaN(d)?"":d.toISOString();reId(f);upd()});
+$("derby").addEventListener("change",e=>{cur().derby=e.target.checked;upd()});
+$("h2h").addEventListener("input",e=>{cur().h2h=e.target.value;upd()});
+$("h2hW").addEventListener("input",e=>{cur().h2hW=+e.target.value;upd()});
+["oW","oD","oL"].forEach((id,i)=>$(id).addEventListener("input",e=>{const f=cur();f.odds=f.odds||["","",""];f.odds[i]=e.target.value.trim();upd()}));
+["mkt","hRest","aRest","hOther","aOther"].forEach(id=>$(id).addEventListener("input",e=>{cur()[id]=+e.target.value;upd()}));
+for(const id in RF)$(id).addEventListener("input",e=>{const f=cur();if(!f.ref)f.ref=BLANKREF();f.ref[RF[id]]=e.target.value;upd()});
+$("absList").addEventListener("change",e=>{if(e.target.dataset.i!=null){cur().abs[+e.target.dataset.i].on=e.target.checked;upd()}});
+$("absList").addEventListener("click",e=>{const d=e.target.dataset.del;if(d!=null){cur().abs.splice(+d,1);renderAbs();upd()}});
+$("pAdd").addEventListener("click",()=>{const n=$("pName").value.trim();if(!n)return;cur().abs.push(P(n,$("pTeam").value,$("pRole").value,$("pSide").value,$("pStat").value,true,""));$("pName").value="";renderAbs();upd()});
+$("newFx").addEventListener("click",()=>{const h=S.filter||"Arsenal",a=S.teams.find(t=>t[0]!==h)[0],f=FX(h,a,"","");addFplAbs(f);f.id="custom-"+Date.now();S.fx.push(f);S.cur=f.id;all()});
+$("delFx").addEventListener("click",()=>{if(S.fx.length<2)return;S.fx=S.fx.filter(f=>f.id!==S.cur);S.cur=(visible()[0]||S.fx[0]).id;all()});
+let armed=false;
+$("resetAll").addEventListener("click",e=>{if(!armed){armed=true;e.target.textContent="Tap again to confirm reset";setTimeout(()=>{armed=false;e.target.textContent="Reset to researched data"},3000);return}
+  const snap=S.snap;S=fresh();S.snap=snap;armed=false;e.target.textContent="Reset to researched data";renderTable();all()});
+$("tbl").addEventListener("input",e=>{const i=e.target;if(i.dataset.r==null)return;const c=+i.dataset.c;S.teams[+i.dataset.r][c]=c===7?i.value.toUpperCase().replace(/[^WDL]/g,"").slice(0,5):(+i.value||0);upd()});
+$("tbl").addEventListener("change",renderTable);
+$("sTeam").addEventListener("change",e=>{S.players=e.target.value;renderPlayers();save()});
+
+S.folds=S.folds||{};if(S.rankOpen)S.folds.ranks=true;
+document.querySelectorAll(".fold[data-k]").forEach(d=>{d.open=!!S.folds[d.dataset.k];d.addEventListener("toggle",()=>{S.folds[d.dataset.k]=d.open;save()})});
+$("calib").innerHTML=CALIB.map(([lo,hi,n,pr,ac])=>`<div class="cal"><span>Said ${lo}-${hi}%</span><div class="track" aria-label="Predicted ${Math.round(pr*100)}%, happened ${Math.round(ac*100)}%"><div class="act" style="width:${ac*100}%"></div><div class="pred" style="left:calc(${pr*100}% - 1px)"></div></div><b>${Math.round(ac*100)}% happened</b></div>`).join("")+`<p class="note"><span style="color:var(--win)">Bar</span>: how often it happened. <span style="color:var(--accent)">Line</span>: the average chance the model gave. Based on ${CALIB.reduce((a,c)=>a+c[2],0).toLocaleString("en-GB")} probabilities from 1,140 games.</p>`;
+$("newsAsof").textContent=NEWS_ASOF;
+{const v=visible();if(v.length&&!v.includes(cur()))S.cur=(v.find(f=>Date.parse(f.ko)>Date.now()-3*3600e3)||v[0]).id}
+renderTable();all();setStatus();connect();
+}
+</script>
+<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+</body>
+</html>
