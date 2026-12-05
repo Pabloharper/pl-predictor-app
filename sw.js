@@ -1,5 +1,5 @@
 // Offline support and fast start-up. Change VERSION whenever you upload new files.
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL = ["./", "index.html", "config.js", "supabase.js", "app-adapter.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -710,7 +710,8 @@ async function renderBoard(){
   for(const [uid,map] of Object.entries(all)){const st={uid,pts:0,ex:0,res:0,n:0,w:0,d:0,l:0};
     for(const [fid,mp] of Object.entries(map||{})){const r=RES[fid],f=S.fx.find(x=>x.id===fid);if(!r||r.status!=="final"||!f||!mp||mp.hg==null||!validAt(mp,f))continue;
       const y=ptsFor(mp.hg+"-"+mp.ag,r.hg,r.ag),a=ptsFor(appPick(f),r.hg,r.ag)||0;if(y==null)continue;st.n++;st.pts+=y;if(y===3)st.ex++;if(y>=1)st.res++;if(y>a)st.w++;else if(y<a)st.l++;else st.d++;any.add(fid)}
-    if(st.n||uid===ME)people[uid]=st}
+    people[uid]=st}
+  if(ME&&!people[ME])people[ME]={uid:ME,pts:0,ex:0,res:0,n:0,w:0,d:0,l:0};
   for(const fid of any){const r=RES[fid],f=S.fx.find(x=>x.id===fid),a=ptsFor(appPick(f),r.hg,r.ag)||0;app.n++;app.pts+=a;if(a===3)app.ex++;if(a>=1)app.res++}
   const list=Object.values(people).concat([Object.assign({uid:"__app"},app)]).sort((x,y)=>y.pts-x.pts||y.ex-x.ex||(x.uid==="__app")-(y.uid==="__app"));
   const ids=list.map(x=>x.uid).filter(u=>u!=="__app");let ps={};
@@ -722,7 +723,7 @@ async function renderBoard(){
     if(x.uid==="__app"){const b=document.createElement("span");b.className="bot";b.textContent="AI";nm.appendChild(b);const t=document.createElement("span");t.textContent="The app";nm.appendChild(t)}
     else{const p=ps[x.uid]||{};if(p.avatarUrl){const im=document.createElement("img");im.src=p.avatarUrl;im.alt="";nm.appendChild(im)}const t=document.createElement("span");t.textContent=(x.uid===ME?(p.name||"You")+" (you)":(p.name||"Family member"));nm.appendChild(t)}
     td(String(x.n));td(String(x.ex));td(String(x.res));td(String(x.pts),"pt");td(x.uid==="__app"?"":`${x.w}-${x.d}-${x.l}`);body.appendChild(tr)});
-  if(list.length===1&&!app.n){const tr=document.createElement("tr");const e=document.createElement("td");e.colSpan=7;e.className="note";e.style.whiteSpace="normal";e.textContent="Nobody's predictions have been scored yet. The table fills in as results come in.";tr.appendChild(e);body.appendChild(tr)}
+  if(!app.n){const tr=document.createElement("tr");const e=document.createElement("td");e.colSpan=7;e.className="note";e.style.whiteSpace="normal";e.textContent="Everyone who has made a prediction is listed. Points start counting when the first predicted game finishes.";tr.appendChild(e);body.appendChild(tr)}
 
 }
 $("myPicks").addEventListener("focusout",()=>setTimeout(()=>{if(pendingMine&&!$("myPicks").contains(document.activeElement)){pendingMine=false;renderMine()}},0));
